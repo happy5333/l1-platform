@@ -1,0 +1,21 @@
+export class AppError extends Error {
+  constructor({ statusCode, code, message, data = null, isOperational = true, cause }) {
+    super(message, { cause })
+    this.name = 'AppError'
+    this.statusCode = statusCode
+    this.code = code
+    this.data = data
+    this.isOperational = isOperational
+  }
+}
+
+export const errors = {
+  badRequest: (data = null, message = '请求参数错误') => new AppError({ statusCode: 400, code: 4000, message, data }),
+  unauthenticated: () => new AppError({ statusCode: 401, code: 4010, message: '请先登录' }),
+  invalidCredentials: () => new AppError({ statusCode: 401, code: 4011, message: '账号或密码错误' }),
+  forbidden: () => new AppError({ statusCode: 403, code: 4030, message: '无权访问' }),
+  invalidOrigin: () => new AppError({ statusCode: 403, code: 4031, message: '请求来源不合法' }),
+  tenantNotFound: () => new AppError({ statusCode: 404, code: 4041, message: '租户不存在' }),
+  tenantCodeConflict: () => new AppError({ statusCode: 409, code: 4090, message: '租户编码已存在' }),
+  loginThrottled: () => new AppError({ statusCode: 429, code: 4291, message: '登录尝试过于频繁，请稍后重试' })
+}

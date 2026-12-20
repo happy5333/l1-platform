@@ -15,6 +15,13 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    include: ['tests/**/*.spec.ts']
+    pool: 'vmThreads',
+    include: ['tests/**/*.spec.ts'],
+    setupFiles: ['tests/setup.ts'],
+    server: {
+      deps: {
+        inline: ['element-plus']
+      }
+    }
   }
 })

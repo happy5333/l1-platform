@@ -1,21 +1,45 @@
 import express from 'express'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
-import { env } from './config/env.js'
 import { healthRoutes } from './routes/health.routes.js'
-import { errorHandler } from './middlewares/error-handler.js'
+import { createAuthRoutes } from './routes/auth.routes.js'
+import { createTenantRoutes } from './routes/tenant.routes.js'
+import { requireOrigin } from './middlewares/require-origin.js'
+import { createErrorHandler } from './middlewares/error-handler.js'
+import { createLogger } from './utils/logger.js'
 
-export const app = express()
+export function createApp({
+  config,
+  authService = {},
+  tenantService = {},
+  logger = createLogger(config.LOG_LEVEL),
+  apiRateLimiter
+}) {
+  const app = express()
+  const limiter = apiRateLimiter ?? rateLimit({
+    windowMs: 60_000,
+    max: 100,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({ code: 4290, message: '请求过于频繁', data: null })
+    }
+  })
 
-app.disable('x-powered-by')
-app.set('trust proxy', env.TRUST_PROXY_HOPS)
-app.use(helmet())
-app.use('/api', rateLimit({ windowMs: 60_000, max: 100, standardHeaders: true, legacyHeaders: false }))
-app.use(express.json({ limit: '10kb' }))
-app.use('/health', healthRoutes)
+  app.disable('x-powered-by')
+  app.set('trust proxy', config.TRUST_PROXY_HOPS)
+  app.use(helmet())
+  app.use('/api', limiter)
+  app.use(express.json({ limit: '16kb', strict: true }))
+  app.use('/api', requireOrigin(config.APP_ORIGIN))
+  app.use('/health', healthRoutes)
+  app.use('/api/auth', createAuthRoutes({ authService, production: config.NODE_ENV === 'production' }))
+  app.use('/api/system/tenants', createTenantRoutes({ authService, tenantService }))
 
-app.use((req, res) => {
-  res.status(404).json({ code: 4040, message: '接口不存在', data: null })
-})
+  app.use((req, res) => {
+    res.status(404).json({ code: 4040, message: '接口不存在', data: null })
+  })
+  app.use(createErrorHandler(logger))
 
-app.use(errorHandler)
+  return app
+}
