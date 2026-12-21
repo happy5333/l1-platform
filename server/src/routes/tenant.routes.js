@@ -8,10 +8,11 @@ import {
   tenantParamsSchema,
   tenantStatusSchema
 } from '../schemas/tenant.schema.js'
+import { replaceTenantGroupsSchema } from '../schemas/tenant-membership.schema.js'
 
-export function createTenantRoutes({ authService, tenantService }) {
+export function createTenantRoutes({ authService, tenantService, membershipService }) {
   const router = Router()
-  const controller = createTenantController(tenantService)
+  const controller = createTenantController(tenantService, membershipService)
   const authenticated = [requireAuth(authService), requirePlatformAdmin]
 
   router.get('/', validate(tenantListQuerySchema, 'query'), ...authenticated, controller.list)
@@ -23,6 +24,13 @@ export function createTenantRoutes({ authService, tenantService }) {
     validate(tenantStatusSchema),
     ...authenticated,
     controller.setStatus
+  )
+  router.put(
+    '/:id/groups',
+    validate(tenantParamsSchema, 'params'),
+    validate(replaceTenantGroupsSchema),
+    ...authenticated,
+    controller.replaceGroups
   )
 
   return router

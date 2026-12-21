@@ -81,7 +81,10 @@ describe('tenant list and detail', () => {
     const response = await context.get('/api/system/tenants/1').expect(200)
     assert.equal(response.body.data.id, '1')
     assert.equal(response.body.data.remark, 'secret-remark')
-    assert.deepEqual(Object.keys(response.body.data), ['id', 'code', 'name', 'status', 'remark', 'createdAt', 'updatedAt'])
+    assert.deepEqual(Object.keys(response.body.data), [
+      'id', 'code', 'name', 'status', 'remark', 'createdAt', 'updatedAt', 'groups'
+    ])
+    assert.deepEqual(response.body.data.groups, [])
   })
 
   it('accepts the maximum uint64 as a string but rejects overflow before repository access', async () => {
@@ -134,7 +137,7 @@ describe('tenant list and detail', () => {
     const expectedPattern = '%A\\%\\_\\\\%'
     assert.deepEqual(calls[0].params, [expectedPattern, expectedPattern, 'enabled'])
     assert.deepEqual(calls[1].params, [expectedPattern, expectedPattern, 'enabled', 20, '0'])
-    assert.match(calls[1].sql, /ORDER BY created_at DESC, id DESC LIMIT \? OFFSET \?/)
+    assert.match(calls[1].sql, /ORDER BY tenants\.created_at DESC, tenants\.id DESC LIMIT \? OFFSET \?/)
     assert.equal(result.items[0].id, '18446744073709551615')
     assert.equal('remark' in result.items[0], false)
   })

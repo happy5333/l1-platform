@@ -10,6 +10,9 @@ import { createSessionRepository } from '../../src/repositories/session.reposito
 import { createLoginThrottleRepository } from '../../src/repositories/login-throttle.repository.js'
 import { createTenantRepository } from '../../src/repositories/tenant.repository.js'
 import { createTenantAuditRepository } from '../../src/repositories/tenant-audit.repository.js'
+import { createGroupRepository } from '../../src/repositories/group.repository.js'
+import { createTenantGroupMembershipRepository } from '../../src/repositories/tenant-group-membership.repository.js'
+import { createTenantCreationGroupSnapshotRepository } from '../../src/repositories/tenant-creation-group-snapshot.repository.js'
 import { createAdminBootstrapService } from '../../src/services/admin-bootstrap.service.js'
 import { createAuthService } from '../../src/services/auth.service.js'
 import { createTenantService } from '../../src/services/tenant.service.js'
@@ -283,9 +286,15 @@ test('L1 SPEC-001 real MySQL integration', async (t) => {
   const loginThrottleRepository = createLoginThrottleRepository(database.pool)
   const tenantRepository = createTenantRepository(database.pool)
   const tenantAuditRepository = createTenantAuditRepository(database.pool)
+  const integrationGroupRepository = createGroupRepository(database.pool)
+  const integrationMembershipRepository = createTenantGroupMembershipRepository(database.pool)
+  const integrationSnapshotRepository = createTenantCreationGroupSnapshotRepository(database.pool)
   const tenantService = createTenantService({
     tenantRepository,
     tenantAuditRepository,
+    groupRepository: integrationGroupRepository,
+    membershipRepository: integrationMembershipRepository,
+    snapshotRepository: integrationSnapshotRepository,
     withTransaction: database.withTransaction
   })
   const cleanupService = createAuthCleanupService({
@@ -397,6 +406,84 @@ test('L1 SPEC-001 real MySQL integration', async (t) => {
         return true
       }
     )
+  })
+
+  await executeMigration('003_tenant_groups.up.sql')
+
+  await t.test('003 creates the five tenant group tables with RESTRICT foreign keys and CHECK guards', async () => {
+    const [tables] = await database.pool.execute(
+      `SELECT table_name, engine, table_collation FROM information_schema.tables
+       WHERE table_schema = ? AND table_type = 'BASE TABLE' ORDER BY table_name`,
+      [env.TEST_DB_NAME]
+    )
+    assert.deepEqual(tables.map((row) => row.table_name ?? row.TABLE_NAME), [
+      'auth_login_throttles',
+      'auth_sessions',
+      'platform_admins',
+      'tenant_audit_logs',
+      'tenant_creation_group_snapshots',
+      'tenant_group_audit_logs',
+      'tenant_group_membership_audit_logs',
+      'tenant_group_memberships',
+      'tenant_groups',
+      'tenants'
+    ])
+    for (const row of tables) {
+      assert.equal(row.engine ?? row.ENGINE, 'InnoDB')
+      assert.equal(row.table_collation ?? row.TABLE_COLLATION, 'utf8mb4_general_ci')
+    }
+
+    const [groupForeignKeys] = await database.pool.execute(
+      `SELECT kcu.constraint_name, rc.delete_rule
+       FROM information_schema.key_column_usage kcu
+       INNER JOIN information_schema.referential_constraints rc
+         ON rc.constraint_schema = kcu.constraint_schema AND rc.constraint_name = kcu.constraint_name
+       WHERE kcu.table_schema = ? AND kcu.referenced_table_name IS NOT NULL
+         AND (kcu.table_name LIKE 'tenant_group%' OR kcu.table_name = 'tenant_creation_group_snapshots')
+       ORDER BY kcu.constraint_name`,
+      [env.TEST_DB_NAME]
+    )
+    assert.deepEqual(groupForeignKeys.map((row) => row.constraint_name ?? row.CONSTRAINT_NAME), [
+      'fk_tenant_creation_group_snapshots_audit',
+      'fk_tenant_group_audit_logs_actor',
+      'fk_tenant_group_audit_logs_group',
+      'fk_tenant_group_membership_audit_actor',
+      'fk_tenant_group_membership_audit_group',
+      'fk_tenant_group_membership_audit_tenant',
+      'fk_tenant_group_memberships_group',
+      'fk_tenant_group_memberships_tenant'
+    ])
+    for (const row of groupForeignKeys) {
+      assert.equal(row.delete_rule ?? row.DELETE_RULE, 'RESTRICT')
+    }
+
+    const missingComments = `SELECT COUNT(*) AS missing FROM information_schema.columns
+      WHERE table_schema = ? AND table_name LIKE 'tenant_%' AND (column_comment = '' OR column_comment IS NULL)`
+    const [commentRows] = await database.pool.execute(missingComments, [env.TEST_DB_NAME])
+    assert.equal(Number(commentRows[0].missing), 0)
+
+    await assert.rejects(
+      database.pool.execute(
+        "INSERT INTO tenant_groups (code, name, status, remark) VALUES ('race-guard', 'Race', 'paused', '')"
+      ),
+      (error) => {
+        assert.equal(error.errno, 3819)
+        return true
+      }
+    )
+    const [group] = await database.pool.execute(
+      "INSERT INTO tenant_groups (code, name, status, remark) VALUES ('race-lock', 'Race lock', 'enabled', '')"
+    )
+    await assert.rejects(
+      database.pool.execute(
+        "INSERT INTO tenant_groups (code, name, status, remark) VALUES ('race-lock', 'Duplicate', 'enabled', '')"
+      ),
+      (error) => {
+        assert.equal(error.errno, 1062)
+        return true
+      }
+    )
+    await database.pool.execute('DELETE FROM tenant_groups WHERE id = ?', [group.insertId])
   })
 
   await t.test('throttle CHECK accepts normalized keys and rejects case or trailing-space variants', async () => {
@@ -820,7 +907,15 @@ test('L1 SPEC-001 real MySQL integration', async (t) => {
     t.diagnostic(`AC14 smoke evidence: ${JSON.stringify(evidence)}`)
   })
 
-  await t.test('002/001 down scripts remove constraints and then all five tables', async () => {
+  await t.test('003/002/001 down scripts remove constraints and then all ten tables', async () => {
+    await executeMigration('003_tenant_groups.down.sql')
+    const [groupTables] = await database.pool.execute(
+      `SELECT table_name FROM information_schema.tables
+       WHERE table_schema = ? AND table_name LIKE 'tenant_group%'`,
+      [env.TEST_DB_NAME]
+    )
+    assert.equal(groupTables.length, 0)
+
     await executeMigration('002_auth_and_tenants_constraints.down.sql')
     const [constraints] = await database.pool.execute(
       `SELECT constraint_name FROM information_schema.table_constraints

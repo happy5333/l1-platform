@@ -1,9 +1,9 @@
-# REVIEW-002 租户管理需求复审（v0.3）
+# L1-REVIEW-002 租户管理需求复审（v0.3）
 
 | 项目 | 内容 |
 | --- | --- |
-| 评审对象 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\requirements\REQ-001-租户管理.md` v0.3 |
-| 对照评审 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\reviews\REVIEW-001-租户管理.md` |
+| 评审对象 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\requirements\L1-REQ-001-租户管理.md` v0.3 |
+| 对照评审 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\reviews\L1-REVIEW-001-租户管理.md` |
 | 评审日期 | 2026-12-20 |
 | 评审范围 | 仅复审 REQ 的安全性、自洽性、可验收性及规格输入充分性；不评审代码，不编写 SPEC，不执行命令 |
 | 问题统计 | **P0：0 项；P1：0 项；P2：0 项** |
@@ -36,10 +36,10 @@
 
 本轮未发现新增 P0、P1 或 P2 问题，也未发现原问题因修订产生新的相互矛盾。现有需求已经足以安全、自洽、可验收地作为规格输入。
 
-具体表名、DDL、SQL、接口路径与方法、业务码取值、会话存储方式、CSRF 具体机制及并发实现算法均属于 SPEC-001 的设计内容，不构成 REQ 的新阻断项，也无需为此继续扩大本需求。
+具体表名、DDL、SQL、接口路径与方法、业务码取值、会话存储方式、CSRF 具体机制及并发实现算法均属于 L1-SPEC-001 的设计内容，不构成 REQ 的新阻断项，也无需为此继续扩大本需求。
 
 ## 四、明确结论
 
 **结论：通过。P0：0 项；P1：0 项；P2：0 项。v0.2 的 8 项 P1 与 5 项 P2 全部闭环。**
 
-**允许以 REQ-001 v0.3 及本复审报告作为已评审需求基线，进入 SPEC-001。** SPEC-001 应完整承接本需求的安全不变量、异常语义和 AC-01～AC-14，不得缩减；本结论不代表后续实现代码或测试已经通过评审。
+**允许以 L1-REQ-001 v0.3 及本复审报告作为已评审需求基线，进入 L1-SPEC-001。** L1-SPEC-001 应完整承接本需求的安全不变量、异常语义和 AC-01～AC-14，不得缩减；本结论不代表后续实现代码或测试已经通过评审。

@@ -2,6 +2,8 @@ import { createHmac } from 'node:crypto'
 import { createApp } from '../../src/app.js'
 import { createAuthService } from '../../src/services/auth.service.js'
 import { createTenantService } from '../../src/services/tenant.service.js'
+import { createGroupService } from '../../src/services/group.service.js'
+import { createTenantMembershipService } from '../../src/services/tenant-membership.service.js'
 
 export const testConfig = Object.freeze({
   NODE_ENV: 'test',
@@ -21,11 +23,19 @@ export const noOpLogger = Object.freeze({
 
 export const passThroughRateLimiter = (_req, _res, next) => next()
 
-export function createTestApp({ authService = {}, tenantService = {}, config = testConfig } = {}) {
+export function createTestApp({
+  authService = {},
+  tenantService = {},
+  groupService = {},
+  membershipService = {},
+  config = testConfig
+} = {}) {
   return createApp({
     config,
     authService,
     tenantService,
+    groupService,
+    membershipService,
     logger: noOpLogger,
     apiRateLimiter: passThroughRateLimiter
   })
@@ -404,7 +414,30 @@ export function createTenantHarness({ initialTenants = [] } = {}) {
     }
   }
 
-  const service = createTenantService({ tenantRepository, tenantAuditRepository, withTransaction })
+  const groupRepository = {
+    async findByIdForUpdate() {
+      return null
+    }
+  }
+  const membershipRepository = {
+    async listGroupsForTenant() {
+      return []
+    }
+  }
+  const snapshotRepository = {
+    async insert() {
+      return '1'
+    }
+  }
+
+  const service = createTenantService({
+    tenantRepository,
+    tenantAuditRepository,
+    groupRepository,
+    membershipRepository,
+    snapshotRepository,
+    withTransaction
+  })
   return {
     service,
     tenantRepository,

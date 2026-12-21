@@ -47,7 +47,8 @@ function createIntegrationChildEnvironment(config, port) {
     TEST_DB_PORT: String(port),
     TEST_DB_USER: config.databaseUser,
     TEST_DB_PASSWORD: config.databasePassword,
-    TEST_DB_NAME: config.databaseName
+    TEST_DB_NAME: config.databaseName,
+    RUN_DB_TESTS: '1'
   }
 }
 
@@ -109,7 +110,13 @@ async function waitForDatabase(port) {
 
 async function runTests(port) {
   const exitCode = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--test', 'tests/integration/mysql.test.js'], {
+    const child = spawn(process.execPath, [
+      '--test',
+      '--test-concurrency=1',
+      'tests/integration/mysql.test.js',
+      'tests/integration/group-mysql.test.js',
+      'tests/integration/group-concurrency.test.js'
+    ], {
       cwd: serverRoot,
       env: createIntegrationChildEnvironment(config, port),
       stdio: 'inherit'

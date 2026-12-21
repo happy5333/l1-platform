@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { groupIdsSchema, tenantGroupFilterSchema } from './tenant-membership.schema.js'
 
 const UINT64_MAX = 18_446_744_073_709_551_615n
 
@@ -23,7 +24,8 @@ export const createTenantSchema = z.object({
     .trim()
     .min(1, '租户名称不能为空')
     .max(100, '租户名称最长 100 个字符'),
-  remark: z.string().trim().max(500, '租户备注最长 500 个字符').optional().default('')
+  remark: z.string().trim().max(500, '租户备注最长 500 个字符').optional().default(''),
+  groupIds: groupIdsSchema.optional()
 }).strict('存在未知字段')
 
 export const tenantStatusSchema = z.object({
@@ -35,5 +37,6 @@ export const tenantListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   keyword: z.string().trim().max(100, '关键字最长 100 个字符').optional()
     .transform((value) => value || undefined),
-  status: z.enum(['all', 'enabled', 'disabled']).default('all')
+  status: z.enum(['all', 'enabled', 'disabled']).default('all'),
+  group: tenantGroupFilterSchema.default('all')
 }).strict('存在未知查询参数')

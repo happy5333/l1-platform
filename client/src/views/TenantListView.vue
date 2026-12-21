@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { LocationQueryRaw, LocationQueryValue } from 'vue-router'
 import {
@@ -31,8 +31,19 @@ import 'element-plus/es/components/pagination/style/css'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/tag/style/css'
 import { createTenant, fetchTenants, setTenantStatus } from '../api/tenants'
+import { fetchGroup } from '../api/groups'
 import { ApiRequestError, getErrorMessage } from '../api/http'
+import TenantGroupMembershipDrawer from '../components/TenantGroupMembershipDrawer.vue'
+import { useGroupOptions, useTenantGroupMembership } from '../composables/useTenantGroupMembership'
+import { t } from '../i18n'
+import {
+  getGroupListErrorMessage,
+  getTenantGroupErrorMessage,
+  getTenantGroupFieldErrors
+} from '../i18n/errors'
 import type {
+  TenantGroup,
+  TenantGroupFilter,
   TenantListItem,
   TenantListQuery,
   TenantStatusFilter,
@@ -43,6 +54,23 @@ const route = useRoute()
 const router = useRouter()
 const keyword = ref('')
 const status = ref<TenantStatusFilter>('all')
+const group = ref<TenantGroupFilter>('all')
+const groupOptions = useGroupOptions('all')
+const selectedFilterGroup = ref<TenantGroup | null>(null)
+const selectedGroupLoading = ref(false)
+const selectedGroupError = ref('')
+let selectedGroupSerial = 0
+let groupFilterReady = false
+const groupFilterOptions = computed(() => {
+  const result = new Map<string, TenantGroup>()
+  if (selectedFilterGroup.value) {
+    result.set(selectedFilterGroup.value.id, selectedFilterGroup.value)
+  }
+  for (const option of groupOptions.state.options) result.set(option.id, option)
+  return [...result.values()]
+})
+const groupFilterLoading = computed(() => groupOptions.state.loading || selectedGroupLoading.value)
+const groupFilterError = computed(() => groupOptions.state.errorMessage || selectedGroupError.value)
 const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
@@ -51,7 +79,7 @@ const loading = ref(false)
 const listError = ref('')
 const operationError = ref('')
 const pendingStatusId = ref<string | null>(null)
-const currentQuery = ref<TenantListQuery>({ page: 1, pageSize: 20, status: 'all' })
+const currentQuery = ref<TenantListQuery>({ page: 1, pageSize: 20, status: 'all', group: 'all' })
 let requestSerial = 0
 
 const createDialogVisible = ref(false)
@@ -62,7 +90,21 @@ const serverErrors = ref<Record<string, string[]>>({})
 const createForm = reactive({
   code: '',
   name: '',
-  remark: ''
+  remark: '',
+  groupIds: [] as string[]
+})
+const createGroupSelectionError = ref('')
+const createGroupOptions = useGroupOptions('enabled')
+const membership = useTenantGroupMembership({
+  onSuccess: async () => {
+    await loadTenants()
+  },
+  onForbidden: clearSensitiveData
+})
+const emptyDescription = computed(() => {
+  const hasEffectiveFilter = Boolean(currentQuery.value.keyword?.trim()) ||
+    currentQuery.value.status !== 'all' || currentQuery.value.group !== 'all'
+  return hasEffectiveFilter ? t('tenant.list.emptyNoMatch') : '暂无租户'
 })
 
 const createRules: FormRules = {
@@ -120,13 +162,21 @@ function parsePositiveInteger(value: string | null, fallback: number, maximum?: 
   return parsed
 }
 
+function parseGroupFilter(value: string | null): TenantGroupFilter {
+  if (!value || value === 'all' || value === 'unassigned') return value || 'all'
+  if (!/^[1-9][0-9]{0,19}$/.test(value)) return 'all'
+  if (value.length === 20 && value > '18446744073709551615') return 'all'
+  return value
+}
+
 function parseListQuery(query: typeof route.query): TenantListQuery {
   const queryStatus = firstQueryValue(query.status)
   return {
     page: parsePositiveInteger(firstQueryValue(query.page), 1),
     pageSize: parsePositiveInteger(firstQueryValue(query.pageSize), 20, 100),
     keyword: firstQueryValue(query.keyword) || '',
-    status: queryStatus === 'enabled' || queryStatus === 'disabled' ? queryStatus : 'all'
+    status: queryStatus === 'enabled' || queryStatus === 'disabled' ? queryStatus : 'all',
+    group: parseGroupFilter(firstQueryValue(query.group))
   }
 }
 
@@ -138,6 +188,7 @@ function buildRouteQuery(query: TenantListQuery): LocationQueryRaw {
   }
   const trimmedKeyword = query.keyword?.trim()
   if (trimmedKeyword) result.keyword = trimmedKeyword
+  if (query.group && query.group !== 'all') result.group = query.group
   return result
 }
 
@@ -161,10 +212,12 @@ async function loadTenants(query: TenantListQuery = currentQuery.value): Promise
   listError.value = ''
 
   try {
-    const result = await fetchTenants({
+    const request: TenantListQuery = {
       ...query,
       keyword: query.keyword?.trim() || undefined
-    })
+    }
+    if (request.group === 'all') delete request.group
+    const result = await fetchTenants(request)
     if (serial !== requestSerial) return
     items.value = result.items
     page.value = result.page
@@ -181,25 +234,96 @@ async function loadTenants(query: TenantListQuery = currentQuery.value): Promise
   }
 }
 
+async function ensureSelectedFilterGroup(): Promise<void> {
+  const selectedId = group.value
+  const serial = ++selectedGroupSerial
+  selectedGroupError.value = ''
+  if (selectedId === 'all' || selectedId === 'unassigned') {
+    selectedFilterGroup.value = null
+    selectedGroupLoading.value = false
+    return
+  }
+  const existing = groupFilterOptions.value.find((option) => option.id === selectedId)
+  if (existing) {
+    selectedFilterGroup.value = existing
+    selectedGroupLoading.value = false
+    return
+  }
+
+  selectedGroupLoading.value = true
+  try {
+    const detail = await fetchGroup(selectedId)
+    if (serial !== selectedGroupSerial || group.value !== selectedId) return
+    selectedFilterGroup.value = {
+      id: detail.id,
+      code: detail.code,
+      name: detail.name,
+      status: detail.status
+    }
+  } catch (error) {
+    if (serial !== selectedGroupSerial) return
+    selectedFilterGroup.value = null
+    if (!(error instanceof ApiRequestError && error.code === 4010)) {
+      selectedGroupError.value = getGroupListErrorMessage(error)
+    }
+  } finally {
+    if (serial === selectedGroupSerial) selectedGroupLoading.value = false
+  }
+}
+
+async function loadGroupFilterOptions(): Promise<void> {
+  await groupOptions.load(1, '')
+  groupFilterReady = true
+  await ensureSelectedFilterGroup()
+}
+
+async function retryGroupFilterOptions(): Promise<void> {
+  await groupOptions.load()
+  await ensureSelectedFilterGroup()
+}
+
+async function handleGroupFilterSearch(keyword: string): Promise<void> {
+  await groupOptions.search(keyword)
+}
+
+async function handleGroupFilterPage(nextPage: number): Promise<void> {
+  await groupOptions.changePage(nextPage)
+}
+
+async function handleGroupFilterChange(): Promise<void> {
+  if (group.value === 'all' || group.value === 'unassigned') {
+    selectedFilterGroup.value = null
+  } else {
+    const selected = groupFilterOptions.value.find((option) => option.id === group.value)
+    if (selected) selectedFilterGroup.value = selected
+  }
+  await handleSearch()
+}
+
 watch(
   () => route.query,
   (query) => {
     const parsed = parseListQuery(query)
     keyword.value = parsed.keyword || ''
     status.value = parsed.status || 'all'
+    group.value = parsed.group || 'all'
     page.value = parsed.page
     pageSize.value = parsed.pageSize
     void loadTenants(parsed)
+    if (groupFilterReady) void ensureSelectedFilterGroup()
   },
   { immediate: true, deep: true }
 )
+
+void loadGroupFilterOptions()
 
 async function updateQuery(nextPage: number, nextPageSize = pageSize.value): Promise<void> {
   const query: TenantListQuery = {
     page: nextPage,
     pageSize: nextPageSize,
     keyword: keyword.value.trim(),
-    status: status.value
+    status: status.value,
+    group: group.value
   }
   const target = router.resolve({ name: 'tenant-list', query: buildRouteQuery(query) })
   if (target.fullPath === route.fullPath) {
@@ -216,6 +340,10 @@ async function handleSearch(): Promise<void> {
 async function handleReset(): Promise<void> {
   keyword.value = ''
   status.value = 'all'
+  group.value = 'all'
+  selectedFilterGroup.value = null
+  groupOptions.reset()
+  void loadGroupFilterOptions()
   await updateQuery(1)
 }
 
@@ -231,6 +359,9 @@ function resetCreateForm(): void {
   createForm.code = ''
   createForm.name = ''
   createForm.remark = ''
+  createForm.groupIds = []
+  createGroupSelectionError.value = ''
+  createGroupOptions.reset()
   createError.value = ''
   serverErrors.value = {}
   createFormRef.value?.clearValidate()
@@ -239,17 +370,29 @@ function resetCreateForm(): void {
 function openCreateDialog(): void {
   resetCreateForm()
   createDialogVisible.value = true
+  void createGroupOptions.load(1, '')
 }
 
-function clearServerError(field: 'code' | 'name' | 'remark'): void {
+function clearServerError(field: 'code' | 'name' | 'remark' | 'groupIds'): void {
   if (!serverErrors.value[field]) return
   const next = { ...serverErrors.value }
   delete next[field]
   serverErrors.value = next
 }
 
+function handleCreateGroupIds(value: string[]): void {
+  const uniqueIds = [...new Set(value)]
+  if (uniqueIds.length > 3) {
+    createGroupSelectionError.value = t('group.validation.groupIdsMax')
+    return
+  }
+  createGroupSelectionError.value = ''
+  createForm.groupIds = uniqueIds
+  clearServerError('groupIds')
+}
+
 async function handleCreate(): Promise<void> {
-  if (creating.value) return
+  if (creating.value || createGroupSelectionError.value) return
   creating.value = true
   createError.value = ''
   serverErrors.value = {}
@@ -261,7 +404,8 @@ async function handleCreate(): Promise<void> {
     await createTenant({
       code: createForm.code,
       name: createForm.name.trim(),
-      remark: createForm.remark.trim()
+      remark: createForm.remark.trim(),
+      groupIds: [...createForm.groupIds]
     })
     createDialogVisible.value = false
     ElMessage.success('租户创建成功')
@@ -272,8 +416,10 @@ async function handleCreate(): Promise<void> {
     }
   } catch (error) {
     if (error instanceof ApiRequestError) {
-      serverErrors.value = error.fieldErrors
-      createError.value = error.message
+      serverErrors.value = { ...error.fieldErrors, ...getTenantGroupFieldErrors(error) }
+      const isGroupError = Boolean(error.fieldErrors.groupIds?.length) ||
+        [4042, 4092, 4094].includes(error.code)
+      createError.value = isGroupError ? getTenantGroupErrorMessage(error) : error.message
     } else {
       createError.value = getErrorMessage(error)
     }
@@ -311,6 +457,12 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
     pendingStatusId.value = null
   }
 }
+
+function clearSensitiveData(): void {
+  items.value = []
+  total.value = 0
+  operationError.value = t('group.errors.forbiddenOperation')
+}
 </script>
 
 <template>
@@ -334,15 +486,69 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
         aria-label="租户关键字"
         @keyup.enter="handleSearch"
       />
-      <el-select v-model="status" data-testid="status-filter" aria-label="租户状态">
+      <el-select
+        v-model="status"
+        data-testid="status-filter"
+        aria-label="租户状态"
+        @change="handleSearch"
+      >
         <el-option label="全部状态" value="all" />
         <el-option label="已启用" value="enabled" />
         <el-option label="已停用" value="disabled" />
+      </el-select>
+      <el-select
+        v-model="group"
+        data-testid="group-filter"
+        filterable
+        remote
+        clearable
+        :remote-method="handleGroupFilterSearch"
+        :loading="groupFilterLoading"
+        :aria-label="t('group.membership.filterAria')"
+        @change="handleGroupFilterChange"
+      >
+        <el-option :label="t('group.membership.filterAll')" value="all" />
+        <el-option :label="t('group.membership.filterUnassigned')" value="unassigned" />
+        <el-option
+          v-for="option in groupFilterOptions"
+          :key="option.id"
+          :label="`${option.code} · ${option.name}`"
+          :value="option.id"
+        >
+          <span>{{ option.code }} · {{ option.name }}</span>
+          <span v-if="option.status === 'disabled'">（{{ t('group.status.disabled') }}）</span>
+        </el-option>
       </el-select>
       <el-button data-testid="search-button" type="primary" @click="handleSearch">查询</el-button>
       <el-button data-testid="reset-button" @click="handleReset">重置</el-button>
     </div>
 
+    <el-pagination
+      v-if="groupOptions.state.total > groupOptions.pageSize"
+      class="group-filter-pagination"
+      small
+      background
+      layout="prev, pager, next"
+      :current-page="groupOptions.state.page"
+      :page-size="groupOptions.pageSize"
+      :total="groupOptions.state.total"
+      :disabled="groupFilterLoading"
+      :aria-label="t('group.membership.pageAria')"
+      @current-change="handleGroupFilterPage"
+    />
+
+    <el-alert
+      v-if="groupFilterError"
+      class="list-alert"
+      type="error"
+      :title="groupFilterError"
+      :closable="false"
+      show-icon
+    >
+      <el-button data-testid="retry-group-filter" @click="retryGroupFilterOptions">
+        {{ t('group.list.retry') }}
+      </el-button>
+    </el-alert>
     <el-alert
       v-if="listError"
       class="list-alert"
@@ -371,6 +577,7 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
             <th>租户编码</th>
             <th>租户名称</th>
             <th>状态</th>
+            <th>{{ t('tenant.list.groupCount') }}</th>
             <th>创建时间</th>
             <th>更新时间</th>
             <th>操作</th>
@@ -386,10 +593,21 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
                 {{ tenant.status === 'enabled' ? '已启用' : '已停用' }}
               </el-tag>
             </td>
+            <td :data-testid="`group-count-${tenant.id}`">
+              {{ tenant.groupCount === 0 ? t('tenant.list.groupCountUnassigned') : tenant.groupCount }}
+            </td>
             <td>{{ formatTime(tenant.createdAt) }}</td>
             <td>{{ formatTime(tenant.updatedAt) }}</td>
             <td class="tenant-actions">
               <RouterLink class="detail-link" :to="detailLocation(tenant)">详情</RouterLink>
+              <el-button
+                :data-testid="`membership-${tenant.id}`"
+                link
+                :disabled="membership.state.submitting"
+                @click="membership.open(tenant)"
+              >
+                {{ t('group.membership.adjust') }}
+              </el-button>
               <el-button
                 :data-testid="`status-${tenant.id}`"
                 :type="tenant.status === 'enabled' ? 'danger' : 'primary'"
@@ -405,8 +623,8 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
         </tbody>
         <tbody v-else>
           <tr>
-            <td colspan="7" class="tenant-empty">
-              <el-empty v-if="!loading && !listError" description="暂无租户" />
+            <td colspan="8" class="tenant-empty">
+              <el-empty v-if="!loading && !listError" :description="emptyDescription" />
               <span v-else-if="listError">租户列表加载失败</span>
             </td>
           </tr>
@@ -474,6 +692,68 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
             @input="clearServerError('remark')"
           />
         </el-form-item>
+        <el-form-item
+          :label="t('group.membership.initialLabel')"
+          prop="groupIds"
+          :error="serverErrors.groupIds?.[0]"
+        >
+          <el-select
+            :model-value="createForm.groupIds"
+            data-testid="create-group-ids"
+            multiple
+            filterable
+            remote
+            clearable
+            :remote-method="createGroupOptions.search"
+            :loading="createGroupOptions.state.loading"
+            :disabled="creating"
+            :placeholder="t('group.membership.selectPlaceholder')"
+            @update:model-value="handleCreateGroupIds"
+          >
+            <el-option
+              v-for="option in createGroupOptions.state.options"
+              :key="option.id"
+              :label="`${option.code} · ${option.name}`"
+              :value="option.id"
+              :disabled="option.status === 'disabled'"
+            >
+              <span>{{ option.code }} · {{ option.name }}</span>
+              <span v-if="option.status === 'disabled'">
+                （{{ t('group.membership.optionDisabled') }}）
+              </span>
+            </el-option>
+          </el-select>
+          <p v-if="createGroupSelectionError" class="group-option-error" role="alert">
+            {{ createGroupSelectionError }}
+          </p>
+          <p v-if="!createGroupSelectionError && !serverErrors.groupIds?.length" class="group-option-hint">
+            {{ t('group.membership.initialHint') }}
+          </p>
+          <el-alert
+            v-if="createGroupOptions.state.errorMessage"
+            class="create-error"
+            type="error"
+            :title="createGroupOptions.state.errorMessage"
+            :closable="false"
+            show-icon
+          >
+            <el-button data-testid="retry-create-groups" @click="createGroupOptions.load()">
+              {{ t('group.membership.retry') }}
+            </el-button>
+          </el-alert>
+          <el-pagination
+            data-testid="create-group-pagination"
+            small
+            background
+            layout="prev, pager, next"
+            :current-page="createGroupOptions.state.page"
+            :page-size="createGroupOptions.pageSize"
+            :total="createGroupOptions.state.total"
+            :disabled="creating || createGroupOptions.state.loading"
+            :aria-label="t('group.membership.pageAria')"
+            @current-change="createGroupOptions.changePage"
+          />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button data-testid="cancel-create" :disabled="creating" @click="createDialogVisible = false">
@@ -483,13 +763,40 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
           data-testid="confirm-create"
           type="primary"
           :loading="creating"
-          :disabled="creating"
+          :disabled="creating || createGroupOptions.state.loading || Boolean(createGroupSelectionError)"
           @click="handleCreate"
         >
           确认创建
         </el-button>
       </template>
     </el-dialog>
+
+    <TenantGroupMembershipDrawer
+      :visible="membership.state.visible"
+      :tenant="membership.state.target"
+      :selected-group-ids="membership.state.selectedGroupIds"
+      :selected-groups="membership.state.selectedGroups"
+      :options="membership.options.state.options"
+      :option-loading="membership.options.state.loading"
+      :option-error="membership.options.state.errorMessage"
+      :option-page="membership.options.state.page"
+      :option-page-size="membership.options.pageSize"
+      :option-total="membership.options.state.total"
+      :initial-loading="membership.state.initialLoading"
+      :submitting="membership.state.submitting"
+      :error-message="membership.state.errorMessage"
+      :field-error="membership.state.fieldError"
+      :selection-error="membership.state.selectionError"
+      :retryable="membership.state.retryable"
+      @update:visible="membership.setVisible"
+      @update:group-ids="membership.updateGroupIds"
+      @search="membership.searchOptions"
+      @page-change="membership.changeOptionPage"
+      @retry-options="membership.retryOptions"
+      @remove-group="membership.removeGroup"
+      @submit="membership.submit"
+      @retry="membership.retry"
+    />
   </section>
 </template>
 
@@ -523,14 +830,33 @@ async function handleStatusChange(tenant: TenantListItem): Promise<void> {
 
 .filter-bar {
   display: grid;
-  grid-template-columns: minmax(220px, 360px) 160px auto auto;
+  grid-template-columns: minmax(220px, 360px) 150px minmax(200px, 280px) auto auto;
   gap: var(--spacing-sm);
   margin-bottom: var(--spacing-md);
+}
+
+.group-filter-pagination {
+  margin: 0 0 var(--spacing-md);
+  justify-content: flex-end;
 }
 
 .list-alert,
 .create-error {
   margin-bottom: var(--spacing-md);
+}
+
+.group-option-hint,
+.group-option-error {
+  margin: var(--spacing-xs) 0 0;
+  font-size: var(--font-size-sm);
+}
+
+.group-option-hint {
+  color: var(--text-secondary);
+}
+
+.group-option-error {
+  color: var(--danger-color);
 }
 
 .list-loading {

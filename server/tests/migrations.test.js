@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +19,19 @@ const validEnv = {
 }
 
 describe('migrations and configuration', () => {
+  it('pins every byte of the executed 001/002 up and down migrations', async () => {
+    const baselines = {
+      '001_auth_and_tenants.up.sql': 'cef684a6dd0ae4368b03c53f7e77358186065c4fc33ad028e1f7f75d0c314304',
+      '001_auth_and_tenants.down.sql': 'c4bb945ff3ca5c58e1af0b066dcf357bb0adf4ab1460d799c2ec0574d8e3f97f',
+      '002_auth_and_tenants_constraints.up.sql': '40d48a7639e9159f8a900b45a7a0c6262fd8f27a022d1e8e30210e03693abb6d',
+      '002_auth_and_tenants_constraints.down.sql': 'e670d0db322911431cba33a3871ead1b1463163e06ae82e5f74599005aca0fda'
+    }
+    for (const [file, expected] of Object.entries(baselines)) {
+      const actual = createHash('sha256').update(await readFile(migrationUrl(file))).digest('hex')
+      assert.equal(actual, expected, `${file} differs from the approved executed baseline`)
+    }
+  })
+
   it('defines all five tables, constraints, indexes and reverse rollback', async () => {
     const up = await readFile(migrationUrl('001_auth_and_tenants.up.sql'), 'utf8')
     const constraints = await readFile(migrationUrl('002_auth_and_tenants_constraints.up.sql'), 'utf8')
@@ -40,6 +54,51 @@ describe('migrations and configuration', () => {
     assert.match(constraints, /BINARY after_status IN \('enabled', 'disabled'\)/)
     assert.ok(down.indexOf('DROP TABLE IF EXISTS tenant_audit_logs') < down.indexOf('DROP TABLE IF EXISTS platform_admins'))
     assert.ok(constraintsDown.indexOf('DROP FOREIGN KEY fk_tenant_audit_logs_tenant') >= 0)
+  })
+
+  it('adds tenant group tables, constraints, indexes and reverse rollback in migration 003', async () => {
+    const up = await readFile(migrationUrl('003_tenant_groups.up.sql'), 'utf8')
+    const down = await readFile(migrationUrl('003_tenant_groups.down.sql'), 'utf8')
+
+    const tables = [
+      'tenant_groups',
+      'tenant_group_memberships',
+      'tenant_group_audit_logs',
+      'tenant_group_membership_audit_logs',
+      'tenant_creation_group_snapshots'
+    ]
+    for (const table of tables) {
+      assert.match(up, new RegExp(`CREATE TABLE ${table} \\(`))
+      assert.match(down, new RegExp(`DROP TABLE IF EXISTS ${table};`))
+    }
+    assert.match(up, /COMMENT='L1 集团主数据'/)
+    assert.match(up, /ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci/)
+    assert.match(up, /UNIQUE KEY uk_tenant_groups_code \(code\)/)
+    assert.match(up, /UNIQUE KEY uk_tenant_group_memberships_tenant_group \(tenant_id, group_id\)/)
+    assert.match(up, /UNIQUE KEY uk_tenant_creation_group_snapshots_audit \(tenant_audit_log_id\)/)
+    assert.match(up, /idx_tenant_group_memberships_group_tenant \(group_id, tenant_id\)/)
+    assert.match(up, /CREATE TABLE tenant_group_audit_logs \([\s\S]*?KEY idx_tenant_group_audit_logs_group \(group_id, id\)/)
+    assert.match(up, /chk_tenant_groups_status CHECK \(BINARY status IN \('enabled', 'disabled'\)\)/)
+    assert.match(up, /chk_tenant_group_audit_logs_transition CHECK/)
+    assert.match(up, /chk_tenant_group_membership_audit_shape CHECK/)
+    assert.match(up, /chk_tenant_creation_group_snapshots_array CHECK \(JSON_TYPE\(initial_group_ids\) = 'ARRAY'\)/)
+    assert.match(up, /REFERENCES tenants \(id\) ON DELETE RESTRICT/)
+    assert.match(up, /REFERENCES tenant_groups \(id\) ON DELETE RESTRICT/)
+    assert.match(up, /REFERENCES platform_admins \(id\) ON DELETE RESTRICT/)
+    assert.match(up, /REFERENCES tenant_audit_logs \(id\) ON DELETE RESTRICT/)
+    assert.equal((up.match(/DATETIME\(6\)/g) ?? []).length, 10)
+    assert.equal((up.match(/AUTO_INCREMENT/g) ?? []).length, 5)
+
+    const createdInOrder = tables.filter((table) => up.includes(`CREATE TABLE ${table} (`))
+    const droppedInOrder = [...down.matchAll(/DROP TABLE IF EXISTS (\w+);/g)].map((match) => match[1])
+    assert.deepEqual(droppedInOrder, [...createdInOrder].reverse())
+
+    for (const table of tables) {
+      const body = up.slice(up.indexOf(`CREATE TABLE ${table} (`))
+      const definition = body.slice(0, body.indexOf(') ENGINE=InnoDB'))
+      const indexCount = (definition.match(/^\s+(?:UNIQUE |FULLTEXT )?KEY /gm) ?? []).length
+      assert.ok(indexCount <= 5, `${table} declares ${indexCount} secondary indexes`)
+    }
   })
 
   it('keeps SQL in repositories and migrations only', async () => {

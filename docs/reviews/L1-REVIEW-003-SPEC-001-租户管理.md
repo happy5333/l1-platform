@@ -1,20 +1,20 @@
-# REVIEW-003 SPEC-001 租户管理技术规格评审（v0.1）
+# L1-REVIEW-003 L1-SPEC-001 租户管理技术规格评审（v0.1）
 
 | 项目 | 内容 |
 | --- | --- |
-| 评审对象 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\specs\SPEC-001-租户管理.md` v0.1 |
-| 需求基线 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\requirements\REQ-001-租户管理.md` v0.3 |
-| 对照评审 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\reviews\REVIEW-002-租户管理-v0.3.md`（通过） |
+| 评审对象 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\specs\L1-SPEC-001-租户管理.md` v0.1 |
+| 需求基线 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\requirements\L1-REQ-001-租户管理.md` v0.3 |
+| 对照评审 | `c:\Users\Administrator\Documents\L1_PLATFORM\docs\reviews\L1-REVIEW-002-租户管理-v0.3.md`（通过） |
 | 规范依据 | BPC 工作区 `project_rules.md`、`backend.md`、`frontend.md`、`database.md`、`security.md`、`code_naming.md` |
 | 评审日期 | 2026-12-20 |
 | 评审范围 | 仅评审文档；不修改 REQ/SPEC/代码，不执行命令，不评价尚未提供的实现或测试执行结果 |
 | 问题统计 | **P0：0 项；P1：6 项；P2：2 项** |
 | 评审结论 | **不通过** |
-| 是否允许编码 | **不允许。P1 全部修订并复审通过前，不得依据 SPEC-001 v0.1 开始编码** |
+| 是否允许编码 | **不允许。P1 全部修订并复审通过前，不得依据 L1-SPEC-001 v0.1 开始编码** |
 
 ## 一、总体判断
 
-SPEC-001 v0.1 已建立较完整的认证与租户管理切片，AC-01～AC-14 均有对应设计或测试映射，没有整项遗漏。接口路径、统一响应、Cookie 基本属性、严格 Origin 校验、安全回跳、独立数据库、租户唯一约束、启停行锁和审计事务等方向总体正确，也保持了 REQ 限定的最小范围。
+L1-SPEC-001 v0.1 已建立较完整的认证与租户管理切片，AC-01～AC-14 均有对应设计或测试映射，没有整项遗漏。接口路径、统一响应、Cookie 基本属性、严格 Origin 校验、安全回跳、独立数据库、租户唯一约束、启停行锁和审计事务等方向总体正确，也保持了 REQ 限定的最小范围。
 
 当前不能通过的原因不是缺少额外产品功能，而是若干既有验收语义尚不能被实现和测试可靠证明：
 
@@ -163,7 +163,7 @@ SPEC-001 v0.1 已建立较完整的认证与租户管理切片，AC-01～AC-14 �
 
 - 第 43—87 行的 routes → controllers → services → repositories、SQL 集中于 repository、middleware 不直访 repository、事务由 service 编排，符合分层规范；文档层面未发现反向或循环依赖。
 - `POST /api/auth/sessions`、`GET/DELETE /api/auth/sessions/current`、`/api/system/tenants` 及 `POST /api/system/tenants/:id/status` 使用复数资源、HTTP 方法表达动作，且状态路径正是 `code_naming.md` 接受的写法；无接口路径违规。
-- 第 110—125、549—551 行固定主题标签、由锁文件锁定解析结果、移除公共变量本地副本，符合 REQ 和 REVIEW-002 的主题单一来源要求。SSH 仓库/标签可访问已被明确列为实施前置条件，不另判缺陷；锁文件由 npm 正常生成也不属于禁区违规。
+- 第 110—125、549—551 行固定主题标签、由锁文件锁定解析结果、移除公共变量本地副本，符合 REQ 和 L1-REVIEW-002 的主题单一来源要求。SSH 仓库/标签可访问已被明确列为实施前置条件，不另判缺陷；锁文件由 npm 正常生成也不属于禁区违规。
 - 本次仅评审规格，实际代码中的跨层 import、SQL 泄漏、console/debugger、硬编码密钥及禁区 diff 留待实现评审检查。
 
 ## 七、复审闭环条件与明确结论
@@ -177,4 +177,4 @@ SPEC-001 v0.1 已建立较完整的认证与租户管理切片，AC-01～AC-14 �
 5. AC-01、04、05、10、14 的测试要点补到不能再靠缩小接口范围、复用同一账号或只测顺序请求而通过。
 6. P2 建议同轮处理；若复审时仅余 P2，可再评“有条件通过”。
 
-**本轮结论：不通过。P0：0 项；P1：6 项；P2：2 项。根据 `project_rules.md` 第 28、99—103 行，SPEC 尚未评审通过且存在未闭环 P1，不允许开始编码，也不得把 SPEC-001 v0.1 标记完成。请 architect 修订 SPEC 后提交复审；本轮无需为上述问题修改 REQ-001 v0.3。**
+**本轮结论：不通过。P0：0 项；P1：6 项；P2：2 项。根据 `project_rules.md` 第 28、99—103 行，SPEC 尚未评审通过且存在未闭环 P1，不允许开始编码，也不得把 L1-SPEC-001 v0.1 标记完成。请 architect 修订 SPEC 后提交复审；本轮无需为上述问题修改 L1-REQ-001 v0.3。**

@@ -21,6 +21,9 @@ import 'element-plus/es/components/result/style/css'
 import 'element-plus/es/components/tag/style/css'
 import { fetchTenant, setTenantStatus } from '../api/tenants'
 import { ApiRequestError, getErrorMessage } from '../api/http'
+import TenantGroupMembershipDrawer from '../components/TenantGroupMembershipDrawer.vue'
+import { useTenantGroupMembership } from '../composables/useTenantGroupMembership'
+import { t } from '../i18n'
 import type { Tenant } from '../types/tenant'
 
 const route = useRoute()
@@ -30,6 +33,13 @@ const loadError = ref('')
 const notFound = ref(false)
 const statusError = ref('')
 const statusPending = ref(false)
+const membership = useTenantGroupMembership({
+  onSuccess: async (updated) => {
+    tenant.value = updated
+    await loadTenant(updated.id)
+  },
+  onForbidden: clearSensitiveData
+})
 let requestSerial = 0
 
 const tenantId = computed(() => (Array.isArray(route.params.id) ? route.params.id[0] : route.params.id))
@@ -90,7 +100,9 @@ async function handleStatusChange(): Promise<void> {
   statusPending.value = true
   statusError.value = ''
   try {
-    tenant.value = await setTenantStatus(tenant.value.id, target)
+    const currentGroups = tenant.value.groups
+    const updated = await setTenantStatus(tenant.value.id, target)
+    tenant.value = { ...updated, groups: updated.groups || currentGroups }
     ElMessage.success(`租户已${action}`)
   } catch (error) {
     if (!(error instanceof ApiRequestError && error.code === 4010)) {
@@ -99,6 +111,12 @@ async function handleStatusChange(): Promise<void> {
   } finally {
     statusPending.value = false
   }
+}
+
+function clearSensitiveData(): void {
+  tenant.value = null
+  notFound.value = false
+  loadError.value = t('group.errors.forbiddenOperation')
 }
 </script>
 
@@ -130,15 +148,20 @@ async function handleStatusChange(): Promise<void> {
           <h1 id="tenant-detail-title">{{ tenant.name }}</h1>
           <p>{{ tenant.code }}</p>
         </div>
-        <el-button
-          data-testid="detail-status-button"
-          :type="tenant.status === 'enabled' ? 'danger' : 'primary'"
-          :loading="statusPending"
-          :disabled="statusPending"
-          @click="handleStatusChange"
-        >
-          {{ tenant.status === 'enabled' ? '停用租户' : '启用租户' }}
-        </el-button>
+        <div class="detail-actions">
+          <el-button data-testid="detail-membership-button" @click="membership.open(tenant)">
+            {{ t('group.membership.adjust') }}
+          </el-button>
+          <el-button
+            data-testid="detail-status-button"
+            :type="tenant.status === 'enabled' ? 'danger' : 'primary'"
+            :loading="statusPending"
+            :disabled="statusPending"
+            @click="handleStatusChange"
+          >
+            {{ tenant.status === 'enabled' ? '停用租户' : '启用租户' }}
+          </el-button>
+        </div>
       </div>
       <el-alert
         v-if="statusError"
@@ -158,10 +181,53 @@ async function handleStatusChange(): Promise<void> {
           </el-tag>
         </el-descriptions-item>
         <el-descriptions-item label="备注">{{ tenant.remark || '—' }}</el-descriptions-item>
+        <el-descriptions-item :label="t('group.membership.detailTitle')">
+          <div v-if="tenant.groups?.length" class="tenant-groups">
+            <div v-for="group in tenant.groups" :key="group.id" class="tenant-group-item">
+              <RouterLink
+                :data-testid="`tenant-group-${group.id}`"
+                :to="{ name: 'group-detail', params: { id: group.id } }"
+              >
+                {{ group.code }} · {{ group.name }}
+              </RouterLink>
+              <el-tag :type="group.status === 'enabled' ? 'success' : 'info'">
+                {{ t(group.status === 'enabled' ? 'group.status.enabled' : 'group.status.disabled') }}
+              </el-tag>
+            </div>
+          </div>
+          <span v-else>{{ t('group.membership.unassigned') }}</span>
+        </el-descriptions-item>
         <el-descriptions-item label="创建时间">{{ formatTime(tenant.createdAt) }}</el-descriptions-item>
         <el-descriptions-item label="更新时间">{{ formatTime(tenant.updatedAt) }}</el-descriptions-item>
       </el-descriptions>
     </template>
+
+    <TenantGroupMembershipDrawer
+      :visible="membership.state.visible"
+      :tenant="membership.state.target"
+      :selected-group-ids="membership.state.selectedGroupIds"
+      :selected-groups="membership.state.selectedGroups"
+      :options="membership.options.state.options"
+      :option-loading="membership.options.state.loading"
+      :option-error="membership.options.state.errorMessage"
+      :option-page="membership.options.state.page"
+      :option-page-size="membership.options.pageSize"
+      :option-total="membership.options.state.total"
+      :initial-loading="membership.state.initialLoading"
+      :submitting="membership.state.submitting"
+      :error-message="membership.state.errorMessage"
+      :field-error="membership.state.fieldError"
+      :selection-error="membership.state.selectionError"
+      :retryable="membership.state.retryable"
+      @update:visible="membership.setVisible"
+      @update:group-ids="membership.updateGroupIds"
+      @search="membership.searchOptions"
+      @page-change="membership.changeOptionPage"
+      @retry-options="membership.retryOptions"
+      @remove-group="membership.removeGroup"
+      @submit="membership.submit"
+      @retry="membership.retry"
+    />
   </section>
 </template>
 
@@ -195,6 +261,18 @@ async function handleStatusChange(): Promise<void> {
 .detail-heading p {
   margin: 0;
   color: var(--text-secondary);
+}
+
+.detail-actions,
+.tenant-groups,
+.tenant-group-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.tenant-groups {
+  flex-wrap: wrap;
 }
 
 .detail-loading {

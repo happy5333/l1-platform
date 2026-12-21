@@ -4,6 +4,7 @@ import helmet from 'helmet'
 import { healthRoutes } from './routes/health.routes.js'
 import { createAuthRoutes } from './routes/auth.routes.js'
 import { createTenantRoutes } from './routes/tenant.routes.js'
+import { createGroupRoutes } from './routes/group.routes.js'
 import { requireOrigin } from './middlewares/require-origin.js'
 import { createErrorHandler } from './middlewares/error-handler.js'
 import { createLogger } from './utils/logger.js'
@@ -12,6 +13,8 @@ export function createApp({
   config,
   authService = {},
   tenantService = {},
+  groupService = {},
+  membershipService = {},
   logger = createLogger(config.LOG_LEVEL),
   apiRateLimiter
 }) {
@@ -34,7 +37,8 @@ export function createApp({
   app.use('/api', requireOrigin(config.APP_ORIGIN))
   app.use('/health', healthRoutes)
   app.use('/api/auth', createAuthRoutes({ authService, production: config.NODE_ENV === 'production' }))
-  app.use('/api/system/tenants', createTenantRoutes({ authService, tenantService }))
+  app.use('/api/system/tenants', createTenantRoutes({ authService, tenantService, membershipService }))
+  app.use('/api/system/groups', createGroupRoutes({ authService, groupService }))
 
   app.use((req, res) => {
     res.status(404).json({ code: 4040, message: '接口不存在', data: null })

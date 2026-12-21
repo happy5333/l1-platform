@@ -1,9 +1,9 @@
-# REVIEW-006：SPEC-001 v0.2 实现复审
+# L1-REVIEW-006：L1-SPEC-001 v0.2 实现复审
 
 - 评审对象：`L1_PLATFORM` 当前最终工作树中的 `server/`、`client/` 实现、迁移和测试
-- 需求基线：REQ-001 v0.3（已评审通过）
-- 规格基线：SPEC-001 v0.2（已评审通过）
-- 前次实现评审：REVIEW-005
+- 需求基线：L1-REQ-001 v0.3（已评审通过）
+- 规格基线：L1-SPEC-001 v0.2（已评审通过）
+- 前次实现评审：L1-REVIEW-005
 - 规则基线：当前工作区 `project_rules.md`、`backend.md`、`frontend.md`、`database.md`、`security.md`、`deployment.md`、`code_naming.md`
 - 评审日期：2026-12-20
 - 评审方式：只读静态复审；未执行命令、测试、构建、迁移、Git 或生产部署
@@ -13,13 +13,13 @@
 
 本次必须阅读并对照的文件均已阅读：
 
-1. [REQ-001-租户管理.md](file:///c:/Users/Administrator/Documents/L1_PLATFORM/docs/requirements/REQ-001-租户管理.md) v0.3；
-2. [SPEC-001-租户管理.md](file:///c:/Users/Administrator/Documents/L1_PLATFORM/docs/specs/SPEC-001-租户管理.md) v0.2；
-3. [REVIEW-005-SPEC-001-implementation.md](file:///c:/Users/Administrator/Documents/L1_PLATFORM/docs/reviews/REVIEW-005-SPEC-001-implementation.md)；
+1. [L1-REQ-001-租户管理.md](file:///c:/Users/Administrator/Documents/L1_PLATFORM/docs/requirements/L1-REQ-001-租户管理.md) v0.3；
+2. [L1-SPEC-001-租户管理.md](file:///c:/Users/Administrator/Documents/L1_PLATFORM/docs/specs/L1-SPEC-001-租户管理.md) v0.2；
+3. [L1-REVIEW-005-SPEC-001-implementation.md](file:///c:/Users/Administrator/Documents/L1_PLATFORM/docs/reviews/L1-REVIEW-005-SPEC-001-implementation.md)；
 4. `server/src`、`server/migrations`、`server/tests`、服务端依赖与配置模板；
 5. `client/src`、`client/tests`、前端依赖锁、Vite 与 TypeScript 配置。
 
-复审范围包括：REVIEW-005 的 5 个 P1 与 3 个 P2、SPEC 的 AC-01～AC-14、接口与数据模型、分层依赖、SQL 与敏感信息、测试有效性、禁区及交付门槛。未修改需求、规格、代码、测试、配置或规则文件。
+复审范围包括：L1-REVIEW-005 的 5 个 P1 与 3 个 P2、SPEC 的 AC-01～AC-14、接口与数据模型、分层依赖、SQL 与敏感信息、测试有效性、禁区及交付门槛。未修改需求、规格、代码、测试、配置或规则文件。
 
 ## 二、执行证据边界
 
@@ -40,7 +40,7 @@
 - 本评审未读取真实 `.env`，未连接开发或生产数据库，未执行 Git diff，因而不会对未提供的完整历史 diff、迁移历史或生产状态作保证。
 - 主线程全部通过的执行结果与本文发现的问题不矛盾：新增 P1 分别对应当前测试未覆盖的非法限流枚举写入，以及 SPEC 明确列出但未实现的 AC-01 验收断言。
 
-## 三、REVIEW-005 逐项复核
+## 三、L1-REVIEW-005 逐项复核
 
 | 前次编号 | 复核结论 | 当前证据与说明 |
 | --- | --- | --- |
@@ -81,7 +81,7 @@
   - [002_auth_and_tenants_constraints.up.sql:L8-L12](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/002_auth_and_tenants_constraints.up.sql#L8-L12)
   - [001_auth_and_tenants.up.sql:L26-L37](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/001_auth_and_tenants.up.sql#L26-L37)
   - [mysql.test.js:L344-L355](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/integration/mysql.test.js#L344-L355)
-- **依据**：SPEC 第 5.3 节限定 `scope_type` 仅为 `account_ip/ip`，`scope_key` 分别为规范化的 `account-ip:<account>|<ip>` 和 `ip:<ip>`；第 13.6 节要求真实验证 CHECK 拒绝非法数据。REVIEW-005 P1-02 已指出同类 `utf8mb4_general_ci` 比较风险。
+- **依据**：SPEC 第 5.3 节限定 `scope_type` 仅为 `account_ip/ip`，`scope_key` 分别为规范化的 `account-ip:<account>|<ip>` 和 `ip:<ip>`；第 13.6 节要求真实验证 CHECK 拒绝非法数据。L1-REVIEW-005 P1-02 已指出同类 `utf8mb4_general_ci` 比较风险。
 - **证据**：表使用 `utf8mb4_general_ci`，CHECK 直接执行 `scope_type = 'ip'` 和非二进制 `scope_key REGEXP ...`。按 MySQL 8.0 非二进制字符串比较及 REGEXP 继承排序规则的语义，等值比较不区分大小写且采用 PAD SPACE，正则也未被强制为逐字节匹配。因此 `scope_type='IP'`、`scope_type='ip '` 或大写 `scope_key='IP:10.60.0.1'` 不属于 SPEC 的规范值，却不能由当前表达式可靠排除。状态和审计已改为 `BINARY`，限流分支没有同步修复。
 - **测试缺口**：真实集成仅检查 `chk_auth_login_throttles_scope` 名称存在，没有插入上述非法限流行；因而 14/14 通过不能证明该 CHECK 精确有效。
 - **影响**：当前 API 生成的 scope 已经过小写规范化，故没有证据表明可通过现有 HTTP 请求直接绕过限流；但数据库不再独立保证 SPEC 声明的限流键格式，直接 SQL、迁移或未来写入路径可留下非规范数据，且完成门槛“CHECK 实际拒绝非法数据”未满足。
@@ -112,7 +112,7 @@
 
 - **级别**：P2（前次修复的测试矩阵补强；当前静态约束本身正确）。
 - **位置**：[mysql.test.js:L431-L462](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/integration/mysql.test.js#L431-L462)。
-- **依据**：REVIEW-005 P1-01 的最小修复建议明确要求真实 MySQL 同时覆盖 `enable + NULL + enabled` 和 `disable + NULL + disabled`。
+- **依据**：L1-REVIEW-005 P1-01 的最小修复建议明确要求真实 MySQL 同时覆盖 `enable + NULL + enabled` 和 `disable + NULL + disabled`。
 - **证据与影响**：当前 `invalidAudits` 只有 `disable + NULL + disabled`，没有对应的 enable NULL 负例。002 的公共 `before_status IS NOT NULL` 已同时约束两种动作，因此不是现行实现缺陷；但若未来拆分支并只破坏 enable 路径，现有测试可能漏检。
 - **修复建议**：补入 `enable + NULL + enabled`，与 disable NULL 一样断言 3819 和最终零审计。
 
@@ -120,7 +120,7 @@
 
 - **级别**：P2（前次真实列表覆盖的边界补强；当前 SQL 静态正确）。
 - **位置**：[mysql.test.js:L504-L566](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/integration/mysql.test.js#L504-L566)、[tenant-list.test.js:L7-L12](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/tenant-list.test.js#L7-L12)。
-- **依据**：SPEC 第 8.1 节固定 `created_at DESC, id DESC`；第 12.1 节 AC-09 要求确定性排序；REVIEW-005 P2-01 建议显式验证最大安全范围内分页参数。
+- **依据**：SPEC 第 8.1 节固定 `created_at DESC, id DESC`；第 12.1 节 AC-09 要求确定性排序；L1-REVIEW-005 P2-01 建议显式验证最大安全范围内分页参数。
 - **证据与影响**：单元和真实数据集的四条 fixture 分别使用 08:01、08:02、08:03、08:04，没有相同 `created_at`；真实越界页仅为 `page=999`。因此二级 ID 倒序及大 offset 的原生 prepare 行为尚无动态证据。当前 repository 的 ORDER BY 和 BigInt offset 计算静态符合规格，故不提升为 P1。
 - **修复建议**：至少让两条真实数据具有完全相同的 `created_at` 并断言较大 ID 在前；增加 `Number.MAX_SAFE_INTEGER` 页码配合合法 pageSize 的真实查询，断言空 items、真实 total 且不发生精度或 prepare 错误。
 
@@ -165,8 +165,8 @@
 
 - P0：0 项。
 - P1：2 项（新 P1-01、P1-02），必须修复并重新评审。
-- P2：4 项（新 P2-01～P2-04），其中 P2-01 是 REVIEW-005 P2-03 未闭环项。
-- REVIEW-005 的 CHECK NULL、状态/审计大小写与尾空格、清理唯一键、清理安全日志、本地 AC14 HTTPS 冒烟、真实列表 SQL 和非 4010 会话恢复处理均已有实质修复；这些闭环不能抵消限流 CHECK 和 AC-01 明确验收缺口。
+- P2：4 项（新 P2-01～P2-04），其中 P2-01 是 L1-REVIEW-005 P2-03 未闭环项。
+- L1-REVIEW-005 的 CHECK NULL、状态/审计大小写与尾空格、清理唯一键、清理安全日志、本地 AC14 HTTPS 冒烟、真实列表 SQL 和非 4010 会话恢复处理均已有实质修复；这些闭环不能抵消限流 CHECK 和 AC-01 明确验收缺口。
 - 主线程报告的 69/69、TAP 14/14、前端 39/39、类型检查和 build 通过予以记录，但不构成对未覆盖分支的豁免。
 
 最小重新送审条件：
@@ -187,8 +187,8 @@
 ## 九、质量自查
 
 - [x] 已对照 project_rules.md 及所引用技术规则检查当前可读实现。
-- [x] 已逐项复核 REVIEW-005 的 5 个 P1 和 3 个 P2。
+- [x] 已逐项复核 L1-REVIEW-005 的 5 个 P1 和 3 个 P2。
 - [x] 每个问题均有当前文件和准确行号、级别、依据、影响与修复建议。
 - [x] AC-01～AC-14 均有覆盖结论，未以测试数量代替静态审查。
 - [x] 结论与分级一致：存在未闭环 P1，因此不通过。
-- [x] 报告编号可追溯至 SPEC-001；未修改业务代码、测试、需求、规格、配置或规则文件。
+- [x] 报告编号可追溯至 L1-SPEC-001；未修改业务代码、测试、需求、规格、配置或规则文件。

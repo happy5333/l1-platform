@@ -104,6 +104,7 @@ describe('认证路由与会话', () => {
 
     expect(router.currentRoute.value.name).toBe('tenant-list')
     expect(auth.admin).toEqual(session.admin)
+    expect(wrapper.findAll('[data-testid="admin-tab"]')).toHaveLength(1)
     expect(wrapper.text()).toContain('尚未确认服务端退出')
     expect(wrapper.get('[data-testid="logout-button"]').attributes('disabled')).toBeUndefined()
 
@@ -114,6 +115,7 @@ describe('认证路由与会话', () => {
     expect(deleteCurrentSession).toHaveBeenCalledTimes(2)
     expect(router.currentRoute.value.name).toBe('login')
     expect(auth.admin).toBeNull()
+    expect(wrapper.findAll('[data-testid="admin-tab"]')).toHaveLength(0)
     wrapper.unmount()
   })
 })

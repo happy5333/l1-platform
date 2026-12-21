@@ -1,8 +1,8 @@
-# REVIEW-005：SPEC-001 v0.2 实现评审
+# L1-REVIEW-005：L1-SPEC-001 v0.2 实现评审
 
 - 评审对象：`L1_PLATFORM/server/`、`L1_PLATFORM/client/` 当前未提交实现及测试
-- 实施基线：`SPEC-001-租户管理.md` v0.2、`REQ-001-租户管理.md` v0.3
-- 前置评审：REVIEW-003、REVIEW-004
+- 实施基线：`L1-SPEC-001-租户管理.md` v0.2、`L1-REQ-001-租户管理.md` v0.3
+- 前置评审：L1-REVIEW-003、L1-REVIEW-004
 - 规则基线：BPC_001 工作区 `project_rules.md`、`backend.md`、`frontend.md`、`database.md`、`security.md`、`code_naming.md`
 - 评审日期：2026-12-20
 - 评审方式：只读静态评审；未执行命令、测试、构建、迁移、audit 或生产冒烟
@@ -51,7 +51,7 @@ flowchart LR
 - **位置**：
   - [002_auth_and_tenants_constraints.up.sql:L20-L29](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/002_auth_and_tenants_constraints.up.sql#L20-L29)
   - [001_auth_and_tenants.up.sql:L53-L65](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/001_auth_and_tenants.up.sql#L53-L65)
-- **依据**：SPEC-001 第 5.5 节规定创建审计 `before_status` 为空，启停审计必须记录变更前后状态；第 12 节完成门槛要求 CHECK 实际拒绝非法数据。
+- **依据**：L1-SPEC-001 第 5.5 节规定创建审计 `before_status` 为空，启停审计必须记录变更前后状态；第 12 节完成门槛要求 CHECK 实际拒绝非法数据。
 - **证据与影响**：`before_status` 是可空列。对 `action='enable'、before_status=NULL、after_status='enabled'`：
   1. 创建分支因 `action='create'` 为 FALSE 而整体为 FALSE；
   2. 启停分支中的 `before_status IN (...)` 和 `before_status <> after_status` 均为 UNKNOWN；
@@ -67,7 +67,7 @@ flowchart LR
 - **位置**：
   - [001_auth_and_tenants.up.sql:L39-L65](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/001_auth_and_tenants.up.sql#L39-L65)
   - [002_auth_and_tenants_constraints.up.sql:L14-L29](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/002_auth_and_tenants_constraints.up.sql#L14-L29)
-- **依据**：SPEC-001 第 5.2、5.5、8.2、8.4 节将状态和审计动作定义为精确小写枚举；database.md 要求 CHECK 与字段约束承载数据完整性。
+- **依据**：L1-SPEC-001 第 5.2、5.5、8.2、8.4 节将状态和审计动作定义为精确小写枚举；database.md 要求 CHECK 与字段约束承载数据完整性。
 - **证据与影响**：两张表均使用 `utf8mb4_general_ci`，CHECK 中直接执行 `status IN (...)`、`action = ...` 等字符串比较。该排序规则不区分大小写并采用 PAD SPACE 比较语义，因此数据库约束不能把 `'ENABLED'`、`'enabled '` 等值与规格允许值严格区分。应用 zod 虽会拒绝这些 API 输入，但不能使数据库层“CHECK 实际拒绝非法数据”的承诺成立。
 - **现有测试为何未暴露**：当前集成负例只使用 `'unknown'`，它能被拒绝并不能证明大小写和尾部空格变体也会被拒绝。
 - **最小修复建议**：对枚举 CHECK 使用明确的逐字节比较，例如以 `BINARY status`、`BINARY action`、`BINARY before_status`、`BINARY after_status` 构造精确条件，或采用经真实 MySQL 验证可达到同等语义的表达式。不要仅依赖列级大小写不敏感比较。增加 `'ENABLED'`、`'enabled '`、大写审计动作等真实拒绝用例。
@@ -79,7 +79,7 @@ flowchart LR
   - [auth.service.js:L61-L86](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/src/services/auth.service.js#L61-L86)
   - [login-throttle.repository.js:L28-L40](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/src/repositories/login-throttle.repository.js#L28-L40)
   - [001_auth_and_tenants.up.sql:L26-L37](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/migrations/001_auth_and_tenants.up.sql#L26-L37)
-- **依据**：project_rules.md 第 4.1 节要求自动化测试通过；SPEC-001 第 9.4 节要求清理保留活跃限流窗口，第 12 节要求真实 MySQL 集成证据。
+- **依据**：project_rules.md 第 4.1 节要求自动化测试通过；L1-SPEC-001 第 9.4 节要求清理保留活跃限流窗口，第 12 节要求真实 MySQL 集成证据。
 - **证据与影响**：
   1. 清理用例先以 `10.60.0.1` 成功登录；
   2. 最终事务会调用 `ensureAndLock`，通过 upsert 建立 `('ip', 'ip:10.60.0.1')` 行；
@@ -95,7 +95,7 @@ flowchart LR
   - [cleanup-auth.js:L13-L36](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/src/cli/cleanup-auth.js#L13-L36)
   - [auth-cleanup.service.js:L6-L26](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/src/services/auth-cleanup.service.js#L6-L26)
   - [auth-cleanup.test.js:L87-L93](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/auth-cleanup.test.js#L87-L93)
-- **依据**：SPEC-001 第 9.4.5 节要求单批失败记录不含敏感信息的错误并非零退出；第 11 节要求 pino 结构化日志；security.md 要求不泄露密码、token 等敏感字段。
+- **依据**：L1-SPEC-001 第 9.4.5 节要求单批失败记录不含敏感信息的错误并非零退出；第 11 节要求 pino 结构化日志；security.md 要求不泄露密码、token 等敏感字段。
 - **证据与影响**：`runAuthCleanup` 只有成功 `logger.info`，没有 catch 中的 `logger.error`。服务把批次错误向上抛出后，主入口捕获但不记录任何错误对象，只输出“请检查服务日志”并设置退出码。非零退出行为正确，但实际失败原因没有进入 pino 或其他错误日志，现有测试也只验证回滚，没有验证 CLI 失败日志。
 - **最小修复建议**：在 `runAuthCleanup` 的数据库关闭 `finally` 之前增加 catch，记录白名单字段（如 `errorName`、数据库 `code`）后原样抛出；继续保留主入口的非零退出。增加批次失败测试，断言有关键错误日志且日志不包含账号、密码、原始 token 或连接串。
 
@@ -104,7 +104,7 @@ flowchart LR
 - **位置**：
   - [auth-security.test.js:L142-L159](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/auth-security.test.js#L142-L159)
   - [server.js:L12-L18](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/src/server.js#L12-L18)
-- **依据**：SPEC-001 第 6.4 节要求生产 HTTPS 冒烟；第 12 节及 AC-14 将其列为完成条件；security.md 要求生产 HTTPS 和 HTTP 跳转。
+- **依据**：L1-SPEC-001 第 6.4 节要求生产 HTTPS 冒烟；第 12 节及 AC-14 将其列为完成条件；security.md 要求生产 HTTPS 和 HTTP 跳转。
 - **证据与影响**：现有“production”测试仍是 Supertest 直接调用 Express，只证明配置为生产时 Set-Cookie 含 Secure；没有 TLS 握手、HTTPS 登录/写请求或 HTTP 外部跳转结果。应用使用普通 `app.listen` 本身不构成缺陷，因为 TLS 可以由 Nginx/网关承担，但当前范围没有相应部署冒烟证据，不能据此宣称 AC-14 完成。
 - **最小修复建议**：不必为了测试把 TLS 强行移入应用。由部署/测试任务提供一次可追溯的生产等价冒烟：HTTPS 登录、受保护写请求、Secure Cookie 和 HTTP 外部跳转均通过，并记录目标配置来源及结果。若由外部网关承担，应明确责任边界。
 
@@ -116,7 +116,7 @@ flowchart LR
   - [tenant.repository.js:L33-L45](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/src/repositories/tenant.repository.js#L33-L45)
   - [tenant-list.test.js:L109-L139](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/tenant-list.test.js#L109-L139)
   - [mysql.test.js](file:///c:/Users/Administrator/Documents/L1_PLATFORM/server/tests/integration/mysql.test.js)
-- **依据**：SPEC-001 第 8.1 节及 AC-10 要求过滤、LIKE 转义和参数化 LIMIT/OFFSET。
+- **依据**：L1-SPEC-001 第 8.1 节及 AC-10 要求过滤、LIKE 转义和参数化 LIMIT/OFFSET。
 - **证据与影响**：repository 的直接测试使用自定义 `pool.execute`，只检查 SQL 文本和参数；真实集成文件当前没有 `tenantRepository.list` 或 `tenantService.list` 调用。因此 mock 会接受任何 SQL 和参数类型，不能验证 MySQL 原生 prepare 对字符串 offset、LIKE 默认反斜杠转义以及 COUNT/SELECT 的实际行为。
 - **当前代码判断**：最新 repository 对 `\`、`%`、`_` 的转义方向正确，SQL 值也均参数化；本项不是已证实的 LIKE 注入或语法漏洞，只记录真实执行覆盖不足。
 - **最小修复建议**：在真实 MySQL 集成中增加含 `%`、`_`、`\` 的租户数据及列表查询，覆盖大小写匹配、状态组合、第二页和超出页，并显式验证最大安全范围内的分页参数。
@@ -126,7 +126,7 @@ flowchart LR
 - **位置**：
   - [router/index.ts:L43-L58](file:///c:/Users/Administrator/Documents/L1_PLATFORM/client/src/router/index.ts#L43-L58)
   - [auth-router.spec.ts:L41-L65](file:///c:/Users/Administrator/Documents/L1_PLATFORM/client/tests/auth-router.spec.ts#L41-L65)
-- **依据**：frontend.md 要求统一错误处理与边界状态处理；SPEC-001 第 10.2 节只把 4010 定义为清身份并回登录的触发条件。
+- **依据**：frontend.md 要求统一错误处理与边界状态处理；L1-SPEC-001 第 10.2 节只把 4010 定义为清身份并回登录的触发条件。
 - **证据与影响**：空 catch 同时吞掉 4010、网络错误和 5000，随后统一跳登录页。store 本身只针对 4010 清会话的设计是正确的，但路由层使其他故障没有可见错误或直接重试入口。现有测试只覆盖恢复成功和 4010。
 - **最小修复建议**：仅 4010 走现有安全回跳；其他异常交统一错误处理并保留明确重试能力。补充恢复接口网络失败、5000 时不被误判为凭证失效的测试。
 
@@ -183,4 +183,4 @@ flowchart LR
 - [x] 每个问题均给出当前文件与行号证据。
 - [x] 每个问题均标注 P0/P1/P2、依据和最小修复建议。
 - [x] 结论与分级一致：存在未闭环 P1，因此不通过且不允许交付。
-- [x] 报告编号可追溯至 SPEC-001；未修改业务代码、测试、REQ、SPEC 或规则文件。
+- [x] 报告编号可追溯至 L1-SPEC-001；未修改业务代码、测试、REQ、SPEC 或规则文件。

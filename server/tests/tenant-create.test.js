@@ -32,7 +32,8 @@ describe('tenant creation', () => {
       status: 'enabled',
       remark: 'note',
       createdAt: '2026-12-20T08:00:00.000Z',
-      updatedAt: '2026-12-20T08:00:00.000Z'
+      updatedAt: '2026-12-20T08:00:00.000Z',
+      groups: []
     })
     assert.equal(context.tenants.state.audits.length, 1)
     assert.deepEqual(context.tenants.state.audits[0], {

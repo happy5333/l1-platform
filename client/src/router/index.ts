@@ -32,6 +32,16 @@ export function createAppRouter(): Router {
             component: () => import('../views/TenantListView.vue')
           },
           {
+            path: 'groups',
+            name: 'group-list',
+            component: () => import('../views/GroupListView.vue')
+          },
+          {
+            path: 'groups/:id',
+            name: 'group-detail',
+            component: () => import('../views/GroupDetailView.vue')
+          },
+          {
             path: 'tenants/:id',
             name: 'tenant-detail',
             component: () => import('../views/TenantDetailView.vue')

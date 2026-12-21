@@ -2,7 +2,7 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next)
 }
 
-export function createTenantController(tenantService) {
+export function createTenantController(tenantService, membershipService = {}) {
   return {
     list: asyncRoute(async (req, res) => {
       const data = await tenantService.list(req.query)
@@ -21,6 +21,11 @@ export function createTenantController(tenantService) {
 
     setStatus: asyncRoute(async (req, res) => {
       const data = await tenantService.setStatus(req.params.id, req.body.status, req.auth.adminId)
+      res.json({ code: 0, message: 'ok', data })
+    }),
+
+    replaceGroups: asyncRoute(async (req, res) => {
+      const data = await membershipService.replaceGroups(req.params.id, req.body.groupIds, req.auth.adminId)
       res.json({ code: 0, message: 'ok', data })
     })
   }

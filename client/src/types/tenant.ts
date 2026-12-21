@@ -1,7 +1,17 @@
+import type { GroupStatus } from './group'
+
 export type TenantStatus = 'enabled' | 'disabled'
 export type TenantStatusFilter = TenantStatus | 'all'
+export type TenantGroupFilter = 'all' | 'unassigned' | string
 
-export interface TenantListItem {
+export interface TenantGroup {
+  id: string
+  code: string
+  name: string
+  status: GroupStatus
+}
+
+interface TenantBase {
   id: string
   code: string
   name: string
@@ -10,8 +20,13 @@ export interface TenantListItem {
   updatedAt: string
 }
 
-export interface Tenant extends TenantListItem {
+export interface TenantListItem extends TenantBase {
+  groupCount: number
+}
+
+export interface Tenant extends TenantBase {
   remark: string
+  groups?: TenantGroup[]
 }
 
 export interface TenantListQuery {
@@ -19,6 +34,7 @@ export interface TenantListQuery {
   pageSize: number
   keyword?: string
   status?: TenantStatusFilter
+  group?: TenantGroupFilter
 }
 
 export interface TenantListData {
@@ -32,4 +48,5 @@ export interface CreateTenantInput {
   code: string
   name: string
   remark?: string
+  groupIds?: string[]
 }

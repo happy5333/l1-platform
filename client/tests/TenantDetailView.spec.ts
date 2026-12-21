@@ -3,19 +3,33 @@ import type { VueWrapper } from '@vue/test-utils'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter, RouterLink } from 'vue-router'
 import type { LocationQueryRaw, Router } from 'vue-router'
-import { fetchTenant, setTenantStatus } from '../src/api/tenants'
+import { fetchTenant, replaceTenantGroups, setTenantStatus } from '../src/api/tenants'
+import { fetchGroups } from '../src/api/groups'
 import { ApiRequestError } from '../src/api/http'
 import TenantDetailView from '../src/views/TenantDetailView.vue'
-import type { Tenant } from '../src/types/tenant'
+import type { Tenant, TenantGroup } from '../src/types/tenant'
 
 vi.mock('../src/api/tenants', () => ({
   fetchTenants: vi.fn(),
   createTenant: vi.fn(),
   fetchTenant: vi.fn(),
-  setTenantStatus: vi.fn()
+  setTenantStatus: vi.fn(),
+  replaceTenantGroups: vi.fn()
 }))
+
+vi.mock('../src/api/groups', () => ({
+  fetchGroups: vi.fn()
+}))
+
+const group: TenantGroup = {
+  id: '10',
+  code: 'grp-acme',
+  name: 'ACME 集团',
+  status: 'enabled'
+}
 
 const tenant: Tenant = {
   id: '18446744073709551615',
@@ -23,9 +37,39 @@ const tenant: Tenant = {
   name: 'ACME',
   status: 'enabled',
   remark: '主租户',
+  groups: [group],
   createdAt: '2026-12-20T08:00:00.000Z',
   updatedAt: '2026-12-20T08:00:00.000Z'
 }
+
+const SelectStub = defineComponent({
+  name: 'ElSelect',
+  props: {
+    modelValue: { type: [String, Number, Array], default: 'all' },
+    multiple: { type: Boolean, default: false }
+  },
+  emits: ['update:modelValue', 'change'],
+  setup(props, { emit }) {
+    function onChange(event: Event) {
+      const rawValue = (event.target as HTMLSelectElement).value
+      const value = typeof props.modelValue === 'number' ? Number(rawValue) : rawValue
+      emit('update:modelValue', value)
+      emit('change', value)
+    }
+    return { onChange }
+  },
+  template: '<select :value="modelValue" :multiple="multiple" @change="onChange"><slot /></select>'
+})
+
+const OptionStub = defineComponent({
+  name: 'ElOption',
+  props: {
+    label: { type: [String, Number], required: true },
+    value: { type: [String, Number], required: true },
+    disabled: { type: Boolean, default: false }
+  },
+  template: '<option :value="value" :disabled="disabled">{{ label }}</option>'
+})
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -41,6 +85,13 @@ describe('TenantDetailView', () => {
 
   beforeEach(() => {
     vi.mocked(fetchTenant).mockReset().mockResolvedValue(tenant)
+    vi.mocked(replaceTenantGroups).mockReset().mockResolvedValue(tenant)
+    vi.mocked(fetchGroups).mockReset().mockResolvedValue({
+      items: [{ ...group, tenantCount: 1, createdAt: tenant.createdAt, updatedAt: tenant.updatedAt }],
+      page: 1,
+      pageSize: 20,
+      total: 1
+    })
     vi.mocked(setTenantStatus).mockReset()
     setActivePinia(createPinia())
     vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as never)
@@ -52,12 +103,18 @@ describe('TenantDetailView', () => {
       history: createMemoryHistory(),
       routes: [
         { path: '/tenants', name: 'tenant-list', component: { template: '<div />' } },
-        { path: '/tenants/:id', name: 'tenant-detail', component: TenantDetailView }
+        { path: '/tenants/:id', name: 'tenant-detail', component: TenantDetailView },
+        { path: '/groups/:id', name: 'group-detail', component: { template: '<div />' } }
       ]
     })
     await router.push({ name: 'tenant-detail', params: { id: tenant.id }, query })
     await router.isReady()
-    wrapper = mount(TenantDetailView, { global: { plugins: [router] } })
+    wrapper = mount(TenantDetailView, {
+      global: {
+        plugins: [router],
+        stubs: { teleport: true, ElSelect: SelectStub, ElOption: OptionStub }
+      }
+    })
     await flushPromises()
     return wrapper
   }
@@ -128,6 +185,41 @@ describe('TenantDetailView', () => {
     expect(wrapper.text()).toContain('服务器内部错误')
     expect(wrapper.text()).toContain('已启用')
     expect(wrapper.get('[data-testid="detail-status-button"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('展示完整集团编号名称状态，并可进入只读集团详情', async () => {
+    await mountDetail()
+    const link = wrapper.get('[data-testid="tenant-group-10"]')
+    expect(link.text()).toContain('grp-acme')
+    expect(link.text()).toContain('ACME 集团')
+    expect(wrapper.text()).toContain('已启用')
+    await link.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('group-detail')
+    expect(router.currentRoute.value.params.id).toBe('10')
+    wrapper.unmount()
+  })
+
+  it('详情无集团时显示未归属', async () => {
+    vi.mocked(fetchTenant).mockResolvedValue({ ...tenant, groups: [] })
+    await mountDetail()
+    expect(wrapper.text()).toContain('未归属')
+    expect(wrapper.find('[data-testid^="tenant-group-"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('从详情调整归属，成功后刷新详情且保留来源查询', async () => {
+    const query = { keyword: 'acme', group: 'unassigned', page: '3' }
+    await mountDetail(query)
+    await wrapper.get('[data-testid="detail-membership-button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="confirm-membership"]').trigger('click')
+    await flushPromises()
+
+    expect(replaceTenantGroups).toHaveBeenCalledWith(tenant.id, ['10'])
+    expect(fetchTenant).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.query).toEqual(query)
     wrapper.unmount()
   })
 })

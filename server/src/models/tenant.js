@@ -21,6 +21,14 @@ export function toUint64String(value) {
   return text
 }
 
+export function toSafeCount(value) {
+  const count = Number(value ?? 0)
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw new RangeError('Unexpected row count magnitude')
+  }
+  return count
+}
+
 export function mapAdmin(row) {
   return { id: toUint64String(row.admin_id ?? row.id), account: row.account }
 }
@@ -41,5 +49,21 @@ export function mapTenant(row, { includeRemark = true } = {}) {
 }
 
 export function mapTenantListItem(row) {
-  return mapTenant(row, { includeRemark: false })
+  return {
+    ...mapTenant(row, { includeRemark: false }),
+    groupCount: toSafeCount(row.group_count)
+  }
+}
+
+export function mapTenantSummary(row) {
+  return {
+    id: toUint64String(row.id),
+    code: row.code,
+    name: row.name,
+    status: row.status
+  }
+}
+
+export function withGroups(tenant, groupRows) {
+  return { ...tenant, groups: groupRows.map(mapTenantSummary) }
 }

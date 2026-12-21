@@ -17,7 +17,12 @@ export function resolveSafeRedirect(router: Router, value: unknown): string {
 
   try {
     const resolved = router.resolve(value)
-    if (resolved.name === 'tenant-list' || resolved.name === 'tenant-detail') {
+    if (
+      resolved.name === 'tenant-list' ||
+      resolved.name === 'tenant-detail' ||
+      resolved.name === 'group-list' ||
+      resolved.name === 'group-detail'
+    ) {
       return resolved.fullPath
     }
   } catch {
