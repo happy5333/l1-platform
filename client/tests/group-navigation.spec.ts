@@ -81,12 +81,14 @@ describe('集团导航与路由', () => {
     const links = wrapper.findAll('.admin-nav a')
 
     expect(wrapper.get('.admin-brand').text()).toBe('L1 租户平台')
-    expect(links).toHaveLength(2)
+    expect(links).toHaveLength(3)
     expect(links[0]?.text()).toBe('租户管理')
     expect(links[0]?.attributes('href')).toBe('/tenants')
     expect(links[1]?.text()).toBe('集团管理')
     expect(links[1]?.attributes('href')).toBe('/groups')
     expect(links[1]?.classes()).toContain('router-link-exact-active')
+    expect(links[2]?.text()).toBe('应用管理')
+    expect(links[2]?.attributes('href')).toBe('/apps')
     expect(tabKeys(wrapper)).toEqual(['group-list'])
 
     await links[0]?.trigger('click')

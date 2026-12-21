@@ -15,8 +15,11 @@ export function createTenantService({
   membershipRepository,
   snapshotRepository,
   withTransaction,
-  logger = { warn() {} }
+  logger = { warn() {} },
+  operationHooks = {}
 }) {
+  const hooks = { afterTenantStatusPrecheckBeforeTenantLock: async () => {}, ...operationHooks }
+
   function warnOnExcessGroups(tenantId, groupCount) {
     if (groupCount <= MAX_GROUPS_PER_TENANT) return
     logger.warn({ tenantId, groupCount, anomaly: 'group_limit_exceeded' },
@@ -107,6 +110,7 @@ export function createTenantService({
 
     async setStatus(id, targetStatus, actorAdminId) {
       return withTransaction(async (connection) => {
+        await hooks.afterTenantStatusPrecheckBeforeTenantLock()
         const current = await tenantRepository.findByIdForUpdate(connection, id)
         if (!current) throw errors.tenantNotFound()
         if (current.status === targetStatus) return current

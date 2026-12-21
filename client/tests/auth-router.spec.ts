@@ -85,6 +85,42 @@ describe('认证路由与会话', () => {
     wrapper.unmount()
   })
 
+  it('注册 /apps 与 /apps/:id 懒加载路由，进入后保留查询参数', async () => {
+    const listRoute = router.getRoutes().find((record) => record.name === 'app-list')
+    const detailRoute = router.getRoutes().find((record) => record.name === 'app-detail')
+    expect(listRoute?.path).toBe('/apps')
+    expect(detailRoute?.path).toBe('/apps/:id')
+    expect(listRoute?.components?.default).toBeTypeOf('function')
+    expect(detailRoute?.components?.default).toBeTypeOf('function')
+
+    vi.mocked(getCurrentSession).mockResolvedValue(session)
+    await router.push('/apps?status=enabled&page=2&keyword=bpc')
+    expect(router.currentRoute.value.name).toBe('app-list')
+    expect(router.currentRoute.value.query).toEqual({
+      status: 'enabled',
+      page: '2',
+      keyword: 'bpc'
+    })
+
+    await router.push('/apps/18446744073709551615')
+    expect(router.currentRoute.value.name).toBe('app-detail')
+    expect(router.currentRoute.value.params.id).toBe('18446744073709551615')
+  })
+
+  it('应用列表纳入安全回跳白名单，未登录时保留完整路径', async () => {
+    vi.mocked(getCurrentSession).mockRejectedValue(
+      new ApiRequestError('请先登录', 4010, 401)
+    )
+
+    await router.push('/apps?status=enabled&page=2&keyword=bpc')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe(
+      '/apps?status=enabled&page=2&keyword=bpc'
+    )
+    expect(useAuthStore(pinia).admin).toBeNull()
+  })
+
   it('退出失败保留当前页面和重试入口，接口成功后才清理并进入登录页', async () => {
     vi.mocked(getCurrentSession).mockResolvedValue(session)
     await router.push('/tenants')

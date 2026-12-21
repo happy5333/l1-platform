@@ -45,6 +45,16 @@ export function createAppRouter(): Router {
             path: 'tenants/:id',
             name: 'tenant-detail',
             component: () => import('../views/TenantDetailView.vue')
+          },
+          {
+            path: 'apps',
+            name: 'app-list',
+            component: () => import('../views/AppListView.vue')
+          },
+          {
+            path: 'apps/:id',
+            name: 'app-detail',
+            component: () => import('../views/AppDetailView.vue')
           }
         ]
       },

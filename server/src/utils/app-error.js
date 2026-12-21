@@ -22,5 +22,10 @@ export const errors = {
   groupDisabled: () => new AppError({ statusCode: 409, code: 4092, message: '集团已停用' }),
   groupHasTenants: () => new AppError({ statusCode: 409, code: 4093, message: '集团下仍有租户，请先解除归属' }),
   groupDataInconsistent: () => new AppError({ statusCode: 409, code: 4094, message: '数据异常，请联系管理员' }),
+  appNotFound: () => new AppError({ statusCode: 404, code: 4043, message: '应用不存在' }),
+  grantNotFound: () => new AppError({ statusCode: 404, code: 4044, message: '授权不存在' }),
+  appCodeConflict: () => new AppError({ statusCode: 409, code: 4095, message: '应用编码已存在' }),
+  tenantDisabled: () => new AppError({ statusCode: 409, code: 4096, message: '租户已停用，无法开通或恢复授权' }),
+  appDisabled: () => new AppError({ statusCode: 409, code: 4097, message: '应用已停用，无法开通或恢复授权' }),
   loginThrottled: () => new AppError({ statusCode: 429, code: 4291, message: '登录尝试过于频繁，请稍后重试' })
 }

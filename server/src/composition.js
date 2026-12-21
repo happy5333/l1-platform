@@ -9,14 +9,23 @@ import { createTenantGroupMembershipRepository } from './repositories/tenant-gro
 import { createGroupAuditRepository } from './repositories/group-audit.repository.js'
 import { createTenantGroupMembershipAuditRepository } from './repositories/tenant-group-membership-audit.repository.js'
 import { createTenantCreationGroupSnapshotRepository } from './repositories/tenant-creation-group-snapshot.repository.js'
+import { createAppRepository } from './repositories/app.repository.js'
+import { createTenantAppGrantRepository } from './repositories/tenant-app-grant.repository.js'
+import { createAppAuditRepository } from './repositories/app-audit.repository.js'
+import { createTenantAppGrantAuditRepository } from './repositories/tenant-app-grant-audit.repository.js'
 import { createAuthService } from './services/auth.service.js'
 import { createTenantService } from './services/tenant.service.js'
 import { createGroupService } from './services/group.service.js'
 import { createTenantMembershipService } from './services/tenant-membership.service.js'
+import { createAppService } from './services/app.service.js'
+import { createAppGrantService } from './services/app-grant.service.js'
 import { createLogger } from './utils/logger.js'
 
 const NO_OP_OPERATION_HOOKS = Object.freeze({
-  afterDisablePrecheckBeforeGroupLock: async () => {}
+  afterDisablePrecheckBeforeGroupLock: async () => {},
+  afterAppStatusPrecheckBeforeAppLock: async () => {},
+  afterGrantPrecheckBeforeLock: async () => {},
+  afterTenantStatusPrecheckBeforeTenantLock: async () => {}
 })
 
 export async function createComposition(config, options = {}) {
@@ -32,6 +41,10 @@ export async function createComposition(config, options = {}) {
   const groupAuditRepository = createGroupAuditRepository(database.pool)
   const membershipAuditRepository = createTenantGroupMembershipAuditRepository(database.pool)
   const snapshotRepository = createTenantCreationGroupSnapshotRepository(database.pool)
+  const appRepository = createAppRepository(database.pool)
+  const grantRepository = createTenantAppGrantRepository(database.pool)
+  const appAuditRepository = createAppAuditRepository(database.pool)
+  const grantAuditRepository = createTenantAppGrantAuditRepository(database.pool)
   const operationHooks = options.operationHooks ?? NO_OP_OPERATION_HOOKS
 
   const authService = await createAuthService({
@@ -49,7 +62,8 @@ export async function createComposition(config, options = {}) {
     membershipRepository,
     snapshotRepository,
     withTransaction: database.withTransaction,
-    logger
+    logger,
+    operationHooks
   })
   const groupService = createGroupService({
     groupRepository,
@@ -67,6 +81,30 @@ export async function createComposition(config, options = {}) {
     withTransaction: database.withTransaction,
     logger
   })
+  const appService = createAppService({
+    appRepository,
+    appAuditRepository,
+    withTransaction: database.withTransaction,
+    operationHooks
+  })
+  const appGrantService = createAppGrantService({
+    tenantRepository,
+    appRepository,
+    grantRepository,
+    grantAuditRepository,
+    withTransaction: database.withTransaction,
+    logger,
+    operationHooks
+  })
 
-  return { database, logger, authService, tenantService, groupService, membershipService }
+  return {
+    database,
+    logger,
+    authService,
+    tenantService,
+    groupService,
+    membershipService,
+    appService,
+    appGrantService
+  }
 }

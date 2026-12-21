@@ -7,16 +7,17 @@ import 'element-plus/es/components/button/style/css'
 import { useAuthStore } from '../stores/auth'
 import { t } from '../i18n'
 
-type TabKey = 'tenant-list' | 'group-list'
+type TabKey = 'tenant-list' | 'group-list' | 'app-list'
 
 interface AdminTab {
   key: TabKey
   path: string
-  labelKey: 'tenant.nav' | 'group.nav'
+  labelKey: 'tenant.nav' | 'group.nav' | 'app.nav'
 }
 
 const tenantTab: AdminTab = { key: 'tenant-list', path: '/tenants', labelKey: 'tenant.nav' }
 const groupTab: AdminTab = { key: 'group-list', path: '/groups', labelKey: 'group.nav' }
+const appTab: AdminTab = { key: 'app-list', path: '/apps', labelKey: 'app.nav' }
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -26,6 +27,7 @@ const tabs = ref<AdminTab[]>([])
 const activeTab = computed<AdminTab | null>(() => {
   if (route.name === 'tenant-list' || route.name === 'tenant-detail') return tenantTab
   if (route.name === 'group-list' || route.name === 'group-detail') return groupTab
+  if (route.name === 'app-list' || route.name === 'app-detail') return appTab
   return null
 })
 
@@ -87,6 +89,13 @@ async function handleLogout(): Promise<void> {
           to="/groups"
         >
           {{ t('group.nav') }}
+        </RouterLink>
+        <RouterLink
+          data-testid="app-nav"
+          :class="{ 'is-active': activeTab?.key === 'app-list' }"
+          to="/apps"
+        >
+          {{ t('app.nav') }}
         </RouterLink>
       </nav>
     </aside>

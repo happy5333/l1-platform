@@ -24,4 +24,22 @@ describe('统一主题入口', () => {
       'git+ssh://git@github.com/happy5333/suite-theme.git#7ebecd0da9be59006c02094269a12870cf2f4188'
     )
   })
+
+  it('应用与授权页面只消费公共主题变量，不新增主题版本或变量副本', () => {
+    const files = [
+      'src/views/AppListView.vue',
+      'src/views/AppDetailView.vue',
+      'src/components/AppFormDialog.vue',
+      'src/components/AppGrantOpenDialog.vue',
+      'src/components/TenantAppGrantDrawer.vue'
+    ]
+
+    for (const file of files) {
+      const source = readFileSync(resolve(process.cwd(), file), 'utf8')
+      expect(source).not.toContain(':root')
+      expect(source).not.toContain('variables.scss')
+      expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+      expect(source).toMatch(/var\(--/)
+    }
+  })
 })

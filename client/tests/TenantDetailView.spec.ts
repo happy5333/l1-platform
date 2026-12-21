@@ -7,6 +7,8 @@ import { defineComponent } from 'vue'
 import { createMemoryHistory, createRouter, RouterLink } from 'vue-router'
 import type { LocationQueryRaw, Router } from 'vue-router'
 import { fetchTenant, replaceTenantGroups, setTenantStatus } from '../src/api/tenants'
+import { fetchTenantAppGrants } from '../src/api/appGrants'
+import { fetchApps } from '../src/api/apps'
 import { fetchGroups } from '../src/api/groups'
 import { ApiRequestError } from '../src/api/http'
 import TenantDetailView from '../src/views/TenantDetailView.vue'
@@ -22,6 +24,20 @@ vi.mock('../src/api/tenants', () => ({
 
 vi.mock('../src/api/groups', () => ({
   fetchGroups: vi.fn()
+}))
+
+vi.mock('../src/api/apps', () => ({
+  createApp: vi.fn(),
+  fetchApp: vi.fn(),
+  fetchApps: vi.fn(),
+  setAppStatus: vi.fn()
+}))
+
+vi.mock('../src/api/appGrants', () => ({
+  fetchTenantAppGrants: vi.fn(),
+  fetchAppTenantGrants: vi.fn(),
+  enableAppGrant: vi.fn(),
+  disableAppGrant: vi.fn()
 }))
 
 const group: TenantGroup = {
@@ -220,6 +236,40 @@ describe('TenantDetailView', () => {
     expect(replaceTenantGroups).toHaveBeenCalledWith(tenant.id, ['10'])
     expect(fetchTenant).toHaveBeenCalledTimes(2)
     expect(router.currentRoute.value.query).toEqual(query)
+    wrapper.unmount()
+  })
+
+  it('新增应用授权入口按租户加载授权清单', async () => {
+    vi.mocked(fetchTenantAppGrants).mockResolvedValue({
+      items: [
+        {
+          id: '9001',
+          status: 'enabled',
+          currentEffective: true,
+          createdAt: tenant.createdAt,
+          updatedAt: tenant.updatedAt,
+          tenant: { id: tenant.id, code: tenant.code, name: tenant.name, status: tenant.status },
+          app: { id: '30', code: 'suite-bpc', name: 'BPC 预算平台', status: 'enabled' }
+        }
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1
+    })
+    await mountDetail()
+
+    await wrapper.get('[data-testid="detail-grant-button"]').trigger('click')
+    await flushPromises()
+
+    expect(fetchTenantAppGrants).toHaveBeenCalledWith(tenant.id, {
+      page: 1,
+      pageSize: 20,
+      status: 'all'
+    })
+    expect(wrapper.text()).toContain('suite-bpc')
+    expect(wrapper.text()).toContain('BPC 预算平台')
+    expect(wrapper.text()).toContain('当前有效')
+    expect(fetchApps).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 })

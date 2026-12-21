@@ -101,6 +101,68 @@ describe('migrations and configuration', () => {
     }
   })
 
+  it('adds app and grant tables, constraints, indexes and reverse rollback in migration 004', async () => {
+    const up = await readFile(migrationUrl('004_apps_and_grants.up.sql'), 'utf8')
+    const down = await readFile(migrationUrl('004_apps_and_grants.down.sql'), 'utf8')
+
+    const tables = ['apps', 'tenant_app_grants', 'app_audit_logs', 'tenant_app_grant_audit_logs']
+    for (const table of tables) {
+      assert.match(up, new RegExp(`CREATE TABLE ${table} \\(`))
+      assert.match(down, new RegExp(`DROP TABLE IF EXISTS ${table};`))
+    }
+    const droppedInOrder = [...down.matchAll(/DROP TABLE IF EXISTS (\w+);/g)].map((match) => match[1])
+    assert.deepEqual(droppedInOrder, [...tables].reverse())
+
+    assert.doesNotMatch(up, /\bALTER TABLE\b|\bRENAME\b|\bDROP TABLE\b/)
+    assert.match(up, /COMMENT='L1 可交付应用目录主数据'/)
+    assert.match(up, /COMMENT='租户与应用之间唯一的产品授权关系'/)
+    assert.match(up, /COMMENT='只追加的应用创建与启停审计'/)
+    assert.match(up, /COMMENT='只追加的租户应用授权开通、恢复与停用审计'/)
+    assert.equal((up.match(/ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci/g) ?? []).length, 4)
+    assert.equal((up.match(/DATETIME\(6\)/g) ?? []).length, 8)
+    assert.equal((up.match(/BIGINT UNSIGNED NOT NULL AUTO_INCREMENT/g) ?? []).length, 4)
+
+    assert.match(up, /UNIQUE KEY uk_apps_code \(code\)/)
+    assert.match(up, /KEY idx_apps_created_id \(created_at, id\)/)
+    assert.match(up, /KEY idx_apps_status_created_id \(status, created_at, id\)/)
+    assert.match(up, /UNIQUE KEY uk_tenant_app_grants_tenant_app \(tenant_id, app_id\)/)
+    assert.match(up, /KEY idx_tenant_app_grants_tenant_status_created_id \(tenant_id, status, created_at, id\)/)
+    assert.match(up, /KEY idx_tenant_app_grants_app_status_created_id \(app_id, status, created_at, id\)/)
+    assert.match(up, /KEY idx_app_audit_logs_app \(app_id, id\)/)
+    assert.match(up, /KEY idx_app_audit_logs_actor \(actor_admin_id, id\)/)
+    assert.match(up, /KEY idx_tenant_app_grant_audit_tenant \(tenant_id, id\)/)
+    assert.match(up, /KEY idx_tenant_app_grant_audit_app \(app_id, id\)/)
+    assert.match(up, /KEY idx_tenant_app_grant_audit_actor \(actor_admin_id, id\)/)
+
+    assert.match(up, /chk_apps_status CHECK \(BINARY status IN \('enabled', 'disabled'\)\)/)
+    assert.match(up, /chk_tenant_app_grants_status CHECK \(BINARY status IN \('enabled', 'disabled'\)\)/)
+    assert.match(up, /chk_app_audit_logs_transition CHECK/)
+    assert.match(up, /chk_tenant_app_grant_audit_transition CHECK/)
+    assert.match(up, /BINARY action = 'app_create' AND before_status IS NULL AND BINARY after_status = 'enabled'/)
+    assert.match(up, /BINARY action = 'grant_restore' AND BINARY before_status = 'disabled' AND BINARY after_status = 'enabled'/)
+    assert.match(up, /BINARY action = 'grant_disable' AND BINARY before_status = 'enabled' AND BINARY after_status = 'disabled'/)
+    assert.match(up, /before_status <> after_status/)
+
+    assert.match(up, /REFERENCES tenants \(id\) ON DELETE RESTRICT/)
+    assert.match(up, /REFERENCES apps \(id\) ON DELETE RESTRICT/)
+    assert.match(up, /REFERENCES platform_admins \(id\) ON DELETE RESTRICT/)
+    assert.doesNotMatch(up, /ON DELETE CASCADE|ON DELETE SET NULL/)
+
+    for (const table of tables) {
+      const body = up.slice(up.indexOf(`CREATE TABLE ${table} (`))
+      const definition = body.slice(0, body.indexOf(') ENGINE=InnoDB'))
+      const indexCount = (definition.match(/^\s+(?:UNIQUE |FULLTEXT )?KEY /gm) ?? []).length
+      assert.ok(indexCount <= 5, `${table} declares ${indexCount} secondary indexes`)
+      for (const line of definition.split('\n')) {
+        const trimmed = line.trim()
+        if (!/^(?:id|code|name|status|remark|app_id|tenant_id|actor_admin_id|action|before_status|after_status|created_at|updated_at)\s/.test(trimmed)) {
+          continue
+        }
+        assert.match(trimmed, /COMMENT '/, `${table}: ${trimmed}`)
+      }
+    }
+  })
+
   it('keeps SQL in repositories and migrations only', async () => {
     for (const directory of ['controllers', 'services', 'routes', 'middlewares']) {
       const root = new URL(`../src/${directory}/`, import.meta.url)

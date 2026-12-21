@@ -22,9 +22,11 @@ import 'element-plus/es/components/tag/style/css'
 import { fetchTenant, setTenantStatus } from '../api/tenants'
 import { ApiRequestError, getErrorMessage } from '../api/http'
 import TenantGroupMembershipDrawer from '../components/TenantGroupMembershipDrawer.vue'
+import TenantAppGrantDrawer from '../components/TenantAppGrantDrawer.vue'
 import { useTenantGroupMembership } from '../composables/useTenantGroupMembership'
 import { t } from '../i18n'
 import type { Tenant } from '../types/tenant'
+import type { GrantTenantSummary } from '../types/appGrant'
 
 const route = useRoute()
 const tenant = ref<Tenant | null>(null)
@@ -33,6 +35,7 @@ const loadError = ref('')
 const notFound = ref(false)
 const statusError = ref('')
 const statusPending = ref(false)
+const grantVisible = ref(false)
 const membership = useTenantGroupMembership({
   onSuccess: async (updated) => {
     tenant.value = updated
@@ -44,6 +47,16 @@ let requestSerial = 0
 
 const tenantId = computed(() => (Array.isArray(route.params.id) ? route.params.id[0] : route.params.id))
 const backQuery = computed(() => ({ ...route.query }))
+const grantTarget = computed<GrantTenantSummary | null>(() =>
+  tenant.value
+    ? {
+        id: tenant.value.id,
+        code: tenant.value.code,
+        name: tenant.value.name,
+        status: tenant.value.status
+      }
+    : null
+)
 
 function formatTime(value: string): string {
   const date = new Date(value)
@@ -149,6 +162,9 @@ function clearSensitiveData(): void {
           <p>{{ tenant.code }}</p>
         </div>
         <div class="detail-actions">
+          <el-button data-testid="detail-grant-button" @click="grantVisible = true">
+            {{ t('grant.list.title') }}
+          </el-button>
           <el-button data-testid="detail-membership-button" @click="membership.open(tenant)">
             {{ t('group.membership.adjust') }}
           </el-button>
@@ -228,6 +244,8 @@ function clearSensitiveData(): void {
       @submit="membership.submit"
       @retry="membership.retry"
     />
+
+    <TenantAppGrantDrawer v-model:visible="grantVisible" :tenant="grantTarget" />
   </section>
 </template>
 

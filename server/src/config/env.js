@@ -25,7 +25,9 @@ const envSchema = z.object({
   DB_USER: z.string().min(1).refine((value) => value.toLowerCase() !== 'root', '禁止使用 root 数据库账号'),
   DB_PASSWORD: z.string().min(1),
   DB_NAME: z.string().min(1),
-  SESSION_SECRET: z.string().min(1).refine((value) => Buffer.byteLength(value, 'utf8') >= 32, '至少需要 32 字节')
+  SESSION_SECRET: z.string().min(1).refine((value) => Buffer.byteLength(value, 'utf8') >= 32, '至少需要 32 字节'),
+  WRITE_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).max(3_600_000).default(60_000),
+  WRITE_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(30)
 }).superRefine((value, ctx) => {
   if (value.NODE_ENV === 'production' && !value.APP_ORIGIN.startsWith('https://')) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['APP_ORIGIN'], message: '生产环境必须使用 HTTPS Origin' })

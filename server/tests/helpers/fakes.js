@@ -11,7 +11,9 @@ export const testConfig = Object.freeze({
   LOG_LEVEL: 'fatal',
   TRUST_PROXY_HOPS: 0,
   APP_ORIGIN: 'http://localhost:5181',
-  SESSION_SECRET: 'test-session-secret-with-at-least-32-bytes'
+  SESSION_SECRET: 'test-session-secret-with-at-least-32-bytes',
+  WRITE_RATE_LIMIT_WINDOW_MS: 60_000,
+  WRITE_RATE_LIMIT_MAX: 30
 })
 
 export const noOpLogger = Object.freeze({
@@ -28,6 +30,9 @@ export function createTestApp({
   tenantService = {},
   groupService = {},
   membershipService = {},
+  appService = {},
+  appGrantService = {},
+  writeRateLimiter = passThroughRateLimiter,
   config = testConfig
 } = {}) {
   return createApp({
@@ -36,8 +41,11 @@ export function createTestApp({
     tenantService,
     groupService,
     membershipService,
+    appService,
+    appGrantService,
     logger: noOpLogger,
-    apiRateLimiter: passThroughRateLimiter
+    apiRateLimiter: passThroughRateLimiter,
+    writeRateLimiter
   })
 }
 

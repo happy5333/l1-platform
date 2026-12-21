@@ -11,6 +11,8 @@ function createTestRouter() {
       { path: '/login', name: 'login', component: page },
       { path: '/tenants', name: 'tenant-list', component: page },
       { path: '/tenants/:id', name: 'tenant-detail', component: page },
+      { path: '/apps', name: 'app-list', component: page },
+      { path: '/apps/:id', name: 'app-detail', component: page },
       { path: '/:pathMatch(.*)*', redirect: '/tenants' }
     ]
   })
@@ -29,6 +31,15 @@ describe('resolveSafeRedirect', () => {
   })
 
   it.each([
+    ['/apps', '/apps'],
+    ['/apps?page=2&pageSize=20&status=enabled&keyword=bpc', '/apps?page=2&pageSize=20&status=enabled&keyword=bpc'],
+    ['/apps/18446744073709551615', '/apps/18446744073709551615']
+  ])('白名单纳入应用列表与应用详情 %s', (value, expected) => {
+    const router = createTestRouter()
+    expect(resolveSafeRedirect(router, value)).toBe(expected)
+  })
+
+  it.each([
     'https://example.com/tenants',
     '//example.com/tenants',
     '/tenants\\..\\login',
@@ -36,6 +47,7 @@ describe('resolveSafeRedirect', () => {
     '/login',
     '/unknown',
     '/tenants/1/extra',
+    '/apps/1/extra',
     '',
     null,
     ['/tenants']

@@ -21,7 +21,9 @@ export function resolveSafeRedirect(router: Router, value: unknown): string {
       resolved.name === 'tenant-list' ||
       resolved.name === 'tenant-detail' ||
       resolved.name === 'group-list' ||
-      resolved.name === 'group-detail'
+      resolved.name === 'group-detail' ||
+      resolved.name === 'app-list' ||
+      resolved.name === 'app-detail'
     ) {
       return resolved.fullPath
     }

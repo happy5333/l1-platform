@@ -115,7 +115,10 @@ async function runTests(port) {
       '--test-concurrency=1',
       'tests/integration/mysql.test.js',
       'tests/integration/group-mysql.test.js',
-      'tests/integration/group-concurrency.test.js'
+      'tests/integration/group-concurrency.test.js',
+      'tests/integration/app-mysql.test.js',
+      'tests/integration/app-concurrency.test.js',
+      'tests/integration/app-db-scope.test.js'
     ], {
       cwd: serverRoot,
       env: createIntegrationChildEnvironment(config, port),
